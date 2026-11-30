@@ -1,0 +1,168 @@
+{
+ "cpus": 2,
+ "data": [
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 0,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 1,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 2,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 3,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 4,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 5,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 6,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 7,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 8,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 9,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 10,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 11,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 12,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 13,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 14,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 15,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 16,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 17,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 18,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  },
+  {
+   "limit_micro": 67800,
+   "overspent": true,
+   "rejected": 0,
+   "rep": 19,
+   "spent_micro": 408000,
+   "succeeded": 1000
+  }
+ ],
+ "go": "go1.27.4",
+ "os": "linux",
+ "time": "2026-11-30T05:26:23Z"
+}

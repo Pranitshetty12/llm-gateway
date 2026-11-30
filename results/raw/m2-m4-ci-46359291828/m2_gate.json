@@ -1,0 +1,188 @@
+{
+ "cpus": 2,
+ "data": [
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 2721,
+   "rejected": 900,
+   "rep": 0,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1674,
+   "rejected": 900,
+   "rep": 1,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1704,
+   "rejected": 900,
+   "rep": 2,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1623,
+   "rejected": 900,
+   "rep": 3,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1568,
+   "rejected": 900,
+   "rep": 4,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1736,
+   "rejected": 900,
+   "rep": 5,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1676,
+   "rejected": 900,
+   "rep": 6,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1729,
+   "rejected": 900,
+   "rep": 7,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1770,
+   "rejected": 900,
+   "rep": 8,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1774,
+   "rejected": 900,
+   "rep": 9,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1690,
+   "rejected": 900,
+   "rep": 10,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 2069,
+   "rejected": 900,
+   "rep": 11,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1533,
+   "rejected": 900,
+   "rep": 12,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1538,
+   "rejected": 900,
+   "rep": 13,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1513,
+   "rejected": 900,
+   "rep": 14,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1537,
+   "rejected": 900,
+   "rep": 15,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1717,
+   "rejected": 900,
+   "rep": 16,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1549,
+   "rejected": 900,
+   "rep": 17,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1482,
+   "rejected": 900,
+   "rep": 18,
+   "spent_micro": 4000,
+   "succeeded": 100
+  },
+  {
+   "held_at_barrier": 100,
+   "limit_micro": 68477,
+   "ms": 1423,
+   "rejected": 900,
+   "rep": 19,
+   "spent_micro": 4000,
+   "succeeded": 100
+  }
+ ],
+ "go": "go1.27.4",
+ "os": "linux",
+ "time": "2026-11-30T05:25:41Z"
+}
