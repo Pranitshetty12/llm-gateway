@@ -1,0 +1,9 @@
+bin/
+.demo/
+.env
+*.exe
+*.test
+*.out
+node_modules/
+dist/
+results/tmp/

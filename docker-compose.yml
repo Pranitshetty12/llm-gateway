@@ -1,0 +1,70 @@
+# One command: docker compose up --build -d --wait
+name: bsg
+x-gateway: &gateway
+  build: .
+  image: bsg
+  command: ["/gateway"]
+  environment: &env
+    DATABASE_URL: postgres://gateway:gateway-local-only@postgres:5432/gateway?sslmode=disable
+    REDIS_URL: redis://redis:6379/0
+    ALLOW_PRIVATE_PROVIDER_HOSTS: mock-a,mock-b
+    PROVIDER_KEY_OPENAI: ${PROVIDER_KEY_OPENAI:-}
+    PROVIDER_KEY_ANTHROPIC: ${PROVIDER_KEY_ANTHROPIC:-}
+  depends_on:
+    seed: {condition: service_completed_successfully}
+    redis: {condition: service_healthy}
+  restart: unless-stopped
+  stop_grace_period: 45s
+  mem_limit: 256m
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    environment: {POSTGRES_USER: gateway, POSTGRES_PASSWORD: gateway-local-only, POSTGRES_DB: gateway}
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=80"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U gateway -h 127.0.0.1"], interval: 2s, timeout: 3s, retries: 30}
+    mem_limit: 384m
+  redis:
+    image: redis:8.8.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-lru"]
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 2s, timeout: 3s, retries: 30}
+    mem_limit: 96m
+  seed:
+    build: .
+    image: bsg
+    command: ["/gwctl", "seed"]
+    environment:
+      <<: *env
+      MOCK_A_URL: http://mock-a:9000/v1
+      MOCK_B_URL: http://mock-b:9000/v1
+    depends_on:
+      postgres: {condition: service_healthy}
+  mock-a: &mock
+    build: .
+    image: bsg
+    command: ["/mock"]
+    mem_limit: 128m
+    read_only: true
+    ports: ["127.0.0.1:9101:9000"]
+  mock-b:
+    <<: *mock
+    ports: ["127.0.0.1:9102:9000"]
+  gateway-a:
+    <<: *gateway
+    hostname: gateway-a
+  gateway-b:
+    <<: *gateway
+    hostname: gateway-b
+  lb:
+    image: nginx:1.31.10-alpine
+    volumes: ["./deploy/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [gateway-a, gateway-b]
+    healthcheck: {test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"], interval: 2s, timeout: 4s, retries: 30}
+    mem_limit: 64m
+volumes:
+  pgdata:
