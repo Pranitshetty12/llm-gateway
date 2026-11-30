@@ -8,3 +8,4 @@ node_modules/
 dist/
 results/tmp/
 .claude/
+__pycache__/

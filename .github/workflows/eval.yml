@@ -1,0 +1,41 @@
+name: eval
+on:
+  workflow_dispatch:
+  push: {branches: ["eval*"]}
+permissions: {contents: read}
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - run: |
+          docker run -d --network host -e POSTGRES_USER=gateway -e POSTGRES_PASSWORD=ci postgres:17.12-alpine -c max_connections=250
+          docker run -d --network host redis:8.8.4-alpine
+          for i in $(seq 60); do docker run --rm --network host postgres:17.12-alpine pg_isready -h 127.0.0.1 -U gateway && break; sleep 1; done; sleep 2
+      - run: ulimit -n 65535 && python3 eval/mutate.py
+        env: {TEST_DATABASE_URL: "postgres://gateway:ci@127.0.0.1:5432/gateway?sslmode=disable", TEST_REDIS_URL: "redis://127.0.0.1:6379/0"}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: mutation, path: results/raw/mutation.json, if-no-files-found: ignore}
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - run: |
+          docker run -d --network host -e POSTGRES_USER=gateway -e POSTGRES_PASSWORD=ci postgres:17.12-alpine -c max_connections=250
+          docker run -d --network host redis:8.8.4-alpine
+          for i in $(seq 60); do docker run --rm --network host postgres:17.12-alpine pg_isready -h 127.0.0.1 -U gateway && break; sleep 1; done; sleep 2
+          curl -fsSL https://github.com/grafana/k6/releases/download/v2.4.0/k6-v2.4.0-linux-amd64.tar.gz | sudo tar xz -C /usr/local/bin --strip-components=1 k6-v2.4.0-linux-amd64/k6
+      - run: ulimit -n 65535 && bash eval/run.sh
+        env: {DATABASE_URL: "postgres://gateway:ci@127.0.0.1:5432/gateway?sslmode=disable", REDIS_URL: "redis://127.0.0.1:6379/0", DB_CONNS: "16"}
+      - if: always()
+        run: tail -50 /tmp/eval.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: eval, path: results/raw/eval}
