@@ -28,7 +28,7 @@ jobs:
       - run: go vet ./... && go vet -tags failpoint ./...
       - run: go test -race -timeout 15m ./internal/... ./cmd/...
       - run: ulimit -n 65535 && go test -v -timeout 25m ./tests/...
-        env: {GATE_REPEATS: "20"}
+        env: {GATE_REPEATS: "20", CRASH_RUNS: "20", LEDGER_STEPS: "10000", RECORD_RESULTS: "1"}
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: results, path: results/, if-no-files-found: ignore}
@@ -39,5 +39,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose up --build -d --wait --wait-timeout 180
       - run: bash deploy/smoke.sh
+      - run: bash deploy/demo.sh
       - if: failure()
         run: docker compose logs --tail 80

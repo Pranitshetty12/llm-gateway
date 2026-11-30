@@ -34,6 +34,9 @@ func envSeed(t *testing.T, k string) uint64 {
 
 // record writes raw results that the evaluation reads later.
 func record(t *testing.T, name string, v any) {
+	if os.Getenv("RECORD_RESULTS") == "" {
+		return
+	}
 	raw, err := json.MarshalIndent(map[string]any{"go": runtime.Version(), "os": runtime.GOOS, "cpus": runtime.NumCPU(),
 		"time": time.Now().UTC().Format(time.RFC3339), "data": v}, "", " ")
 	must(t, err)
@@ -168,12 +171,14 @@ func TestCrashUnderLoad(t *testing.T) {
 	stay := e.gateway("stay", "MAX_ATTEMPTS=1")
 	cost := fixedCost(e, stay)
 	var out []map[string]any
-	for run := range envInt("CRASH_RUNS", 10) {
+	for run := range envInt("CRASH_RUNS", 5) {
 		victim := e.gateway(fmt.Sprintf("victim-%d", run), "MAX_ATTEMPTS=1")
-		e.control(e.mockA, fmt.Sprintf(`{"mode":"ok","chunks":8,"latency_ms":%d}`, 20+rng.IntN(200)))
+		e.control(e.mockA, fmt.Sprintf(`{"mode":"ok","chunks":100,"out_tokens":-1,"latency_ms":%d}`, 50+rng.IntN(300)))
 		id, key := e.team(stay.url, cost*60)
-		delay := time.Duration(rng.IntN(500)) * time.Millisecond
+		delay := time.Duration(rng.IntN(700)) * time.Millisecond
 		wait, _ := fire(e, []*proc{stay, victim}, key, 300)
+		// Count from the first reservation, so kills land while work is in flight.
+		e.eventually(10*time.Second, "work started", func() bool { return e.balance(id).Used() > 0 })
 		time.Sleep(delay)
 		victim.kill()
 		got := wait()
