@@ -7,9 +7,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ledger"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/seed"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/store"
+	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/seed"
+	"github.com/Pranitshetty12/llm-gateway/internal/store"
 )
 
 func main() {

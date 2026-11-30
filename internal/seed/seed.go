@@ -7,8 +7,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/auth"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ids"
+	"github.com/Pranitshetty12/llm-gateway/internal/auth"
+	"github.com/Pranitshetty12/llm-gateway/internal/ids"
 )
 
 // Keys are freshly issued secrets for the demo tenants.

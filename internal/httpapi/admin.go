@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/auth"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ids"
+	"github.com/Pranitshetty12/llm-gateway/internal/auth"
+	"github.com/Pranitshetty12/llm-gateway/internal/ids"
 )
 
 // adminFunc runs inside one transaction. It returns a response and the audit

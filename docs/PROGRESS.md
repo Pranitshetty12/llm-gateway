@@ -45,3 +45,5 @@ routing, failover, breakers, drain, crash recovery. `gwctl verify` checks every 
   `GATE_REPEATS`, `CRASH_RUNS`, `LEDGER_STEPS`, `LEDGER_SEED`, `CRASH_SEED` control size and replay.
 - Shell commands above roughly 8 KB fail on this machine. Write files in smaller pieces.
 - Commit with the repo-local noreply email. Run gitleaks before every push.
+- The repo was renamed from `budget-safe-llm-gateway` to `llm-gateway` at the owner's request. The
+  local folder keeps the old name.

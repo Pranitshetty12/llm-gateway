@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ids"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/ids"
+	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
 )
 
 type fixture struct {

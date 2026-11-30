@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ids"
+	"github.com/Pranitshetty12/llm-gateway/internal/ids"
 )
 
 // Roles, from least to most powerful. They do not nest: a platform admin

@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
 )
 
 // Message is one chat message. Only text content is supported.

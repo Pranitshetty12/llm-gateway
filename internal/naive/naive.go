@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
 )
 
 // Budget reads the balance, sends, and deducts afterwards.

@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/provider"
+	"github.com/Pranitshetty12/llm-gateway/internal/provider"
 )
 
 // apiError is an OpenAI-shaped error.

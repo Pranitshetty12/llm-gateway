@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
 )
 
 // anthropic speaks the Messages API.

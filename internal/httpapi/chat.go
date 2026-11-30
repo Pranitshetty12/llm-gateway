@@ -13,12 +13,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/auth"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/failpoint"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ids"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ledger"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/provider"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/router"
+	"github.com/Pranitshetty12/llm-gateway/internal/auth"
+	"github.com/Pranitshetty12/llm-gateway/internal/failpoint"
+	"github.com/Pranitshetty12/llm-gateway/internal/ids"
+	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/provider"
+	"github.com/Pranitshetty12/llm-gateway/internal/router"
 )
 
 // call is one logical client request.

@@ -1,4 +1,4 @@
-# Budget-Safe LLM Gateway
+# LLM Gateway
 
 **Work in progress.** One API between a company's apps and many AI models. It handles routing,
 streaming, failover, rate limits and team budgets, and is designed to stay correct when thousands

@@ -14,13 +14,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/auth"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/config"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ids"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ledger"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/limits"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/provider"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/router"
+	"github.com/Pranitshetty12/llm-gateway/internal/auth"
+	"github.com/Pranitshetty12/llm-gateway/internal/config"
+	"github.com/Pranitshetty12/llm-gateway/internal/ids"
+	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/limits"
+	"github.com/Pranitshetty12/llm-gateway/internal/provider"
+	"github.com/Pranitshetty12/llm-gateway/internal/router"
 )
 
 // Budget is the money interface the request path needs. *ledger.Ledger is the

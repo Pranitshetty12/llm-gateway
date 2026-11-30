@@ -11,15 +11,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/config"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/httpapi"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ids"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ledger"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/limits"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/naive"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/provider"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/router"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/store"
+	"github.com/Pranitshetty12/llm-gateway/internal/config"
+	"github.com/Pranitshetty12/llm-gateway/internal/httpapi"
+	"github.com/Pranitshetty12/llm-gateway/internal/ids"
+	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/limits"
+	"github.com/Pranitshetty12/llm-gateway/internal/naive"
+	"github.com/Pranitshetty12/llm-gateway/internal/provider"
+	"github.com/Pranitshetty12/llm-gateway/internal/router"
+	"github.com/Pranitshetty12/llm-gateway/internal/store"
 )
 
 func main() {

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ids"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/ids"
+	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
 )
 
 // The verifier must stay sharp for a team that had a legitimate overrun and a

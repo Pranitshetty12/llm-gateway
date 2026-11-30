@@ -21,10 +21,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ids"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ledger"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/seed"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/store"
+	"github.com/Pranitshetty12/llm-gateway/internal/ids"
+	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/seed"
+	"github.com/Pranitshetty12/llm-gateway/internal/store"
 )
 
 var binDir string

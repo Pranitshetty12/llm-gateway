@@ -11,9 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/ledger"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/provider"
-	"github.com/Pranitshetty12/budget-safe-llm-gateway/internal/router"
+	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/provider"
+	"github.com/Pranitshetty12/llm-gateway/internal/router"
 )
 
 // clientGone means writing to the client failed or timed out.

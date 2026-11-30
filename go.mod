@@ -1,4 +1,4 @@
-module github.com/Pranitshetty12/budget-safe-llm-gateway
+module github.com/Pranitshetty12/llm-gateway
 
 go 1.27.4
 
