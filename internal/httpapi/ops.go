@@ -32,22 +32,7 @@ func (s *Server) opsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/alerts", s.admin("", org, s.listAlerts))
 	mux.HandleFunc("GET /admin/events", s.admin("", platform, s.listEvents))
 	mux.HandleFunc("GET /admin/health", s.admin("", platform, s.listHealth))
-	mux.HandleFunc("GET /admin/verify", s.admin("", platform, func(ctx context.Context, _ pgx.Tx, _ *auth.Identity, _ *http.Request) (any, string, error) {
-		// A full check scans the ledger, so open dashboards share one result.
-		s.verifyMu.Lock()
-		defer s.verifyMu.Unlock()
-		if time.Since(s.verifyAt) < 15*time.Second {
-			return map[string]any{"violations": s.verifyBad}, "", nil
-		}
-		bad, err := ledger.Verify(ctx, s.Pool)
-		if bad == nil {
-			bad = []string{}
-		}
-		if err == nil {
-			s.verifyBad, s.verifyAt = bad, time.Now()
-		}
-		return map[string]any{"violations": bad}, "", err
-	}))
+	mux.HandleFunc("GET /admin/verify", s.verify)
 	mux.HandleFunc("POST /admin/attempts/{id}/reconcile", s.admin("attempt.reconcile", platform, s.reconcile))
 	if s.Cfg.DemoControls {
 		mux.HandleFunc("PUT /admin/demo/providers/{id}", s.admin("demo.provider", platform, s.demoProvider))
@@ -58,6 +43,46 @@ func (s *Server) opsRoutes(mux *http.ServeMux) {
 	}
 }
 
+// verify serves the latest ledger check. A check scans the ledger, so at most
+// one runs at a time per gateway and at most every 15 seconds, however many
+// dashboards are open.
+func (s *Server) verify(w http.ResponseWriter, r *http.Request) {
+	if _, e := s.authenticate(r, auth.PlatformAdmin); e != nil {
+		writeErr(w, e)
+		return
+	}
+	s.verifyMu.Lock()
+	if !s.verifyBusy && time.Since(s.verifyAt) > 15*time.Second {
+		s.verifyBusy = true
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			bad, err := ledger.Verify(ctx, s.Pool)
+			s.verifyMu.Lock()
+			defer s.verifyMu.Unlock()
+			s.verifyBusy = false
+			if err == nil {
+				s.verifyBad, s.verifyAt = append([]string{}, bad...), time.Now()
+			}
+		}()
+	}
+	bad, at := s.verifyBad, s.verifyAt
+	s.verifyMu.Unlock()
+	if at.IsZero() {
+		writeJSON(w, 200, map[string]any{"pending": true, "violations": []string{}})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"violations": bad, "checked_at": at})
+}
+
+// orgFilter returns a condition that an index can serve for org admins.
+func orgFilter(column string, who *auth.Identity) string {
+	if who.OrgID == "" {
+		return "$1 = ''"
+	}
+	return column + " = $1::uuid"
+}
+
 func (s *Server) traffic(ctx context.Context, tx pgx.Tx, who *auth.Identity, _ *http.Request) (any, string, error) {
 	return rows(ctx, tx, `
 		SELECT extract(epoch FROM sec)::bigint AS t,
@@ -66,7 +91,7 @@ func (s *Server) traffic(ctx context.Context, tx pgx.Tx, who *auth.Identity, _ *
 		  count(r.id) FILTER (WHERE r.status IN ('FAILED','CANCELLED','INTERRUPTED')) AS failed,
 		  count(r.id) FILTER (WHERE r.status = 'IN_PROGRESS') AS open
 		FROM generate_series(date_trunc('second', now()) - interval '59 seconds', date_trunc('second', now()), '1 second') sec
-		LEFT JOIN requests r ON r.created_at >= sec AND r.created_at < sec + interval '1 second' AND ($1 = '' OR r.org_id::text = $1)
+		LEFT JOIN requests r ON r.created_at >= sec AND r.created_at < sec + interval '1 second' AND `+orgFilter("r.org_id", who)+`
 		GROUP BY sec ORDER BY sec`, who.OrgID)
 }
 
@@ -76,7 +101,7 @@ func (s *Server) listRequests(ctx context.Context, tx pgx.Tx, who *auth.Identity
 		  (extract(epoch FROM r.finished_at - r.created_at) * 1000)::bigint AS ms, g.name AS gateway,
 		  (SELECT count(*) FROM attempts a WHERE a.request_id = r.id) AS attempts,
 		  (SELECT coalesce(sum(a.charged_micro), 0)::bigint FROM attempts a WHERE a.request_id = r.id) AS charged_micro
-		FROM (SELECT * FROM requests WHERE $1 = '' OR org_id::text = $1 ORDER BY created_at DESC LIMIT 60) r
+		FROM (SELECT * FROM requests WHERE `+orgFilter("org_id", who)+` ORDER BY created_at DESC LIMIT 60) r
 		JOIN teams t ON t.id = r.team_id JOIN orgs o ON o.id = t.org_id JOIN gateways g ON g.id = r.gateway_id ORDER BY r.created_at DESC`, who.OrgID)
 }
 

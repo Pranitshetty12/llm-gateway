@@ -155,7 +155,7 @@ func TestReconcileFromExport(t *testing.T) {
 
 func TestReconcileAPI(t *testing.T) {
 	e := newEnv(t)
-	g := e.gateway("a", "MAX_ATTEMPTS=1", "RECONCILE_MIN_AGE=3s")
+	g := e.gateway("a", "MAX_ATTEMPTS=1", "RECONCILE_MIN_AGE=3s", "REQUEST_TIMEOUT=2s")
 	id, key := e.team(g.url, 10_000_000)
 	e.control(e.mockA, `{"mode":"no_usage","chunks":8}`)
 	e.want(200, "", "POST", g.url+"/v1/chat/completions", key, chatBody)
@@ -192,7 +192,12 @@ func TestReconcileAPI(t *testing.T) {
 	if b := e.balance(id); b.Unknown != 0 {
 		t.Fatalf("%+v", b)
 	}
-	if n := e.count(`SELECT count(*) FROM audit_log WHERE action = 'attempt.reconcile'`); n != 2 {
+	// A wrong release can be corrected; with nothing held it is an overrun.
+	e.want(200, "", "POST", at(0), e.keys.Platform, `{"action":"settle","input_tokens":10,"output_tokens":8,`+ev+`}`)
+	if b := e.balance(id); b.Spent != 2*(10*mockIn+8*mockOut) || e.count(`SELECT count(*) FROM alerts WHERE team_id = $1`, id) != 1 {
+		t.Fatalf("%+v", b)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_log WHERE action = 'attempt.reconcile' AND org_id = $1`, e.keys.OrgID); n != 3 {
 		t.Fatalf("%d audit entries", n)
 	}
 }
@@ -223,10 +228,31 @@ func TestMetricsAndOpsScoping(t *testing.T) {
 	other := ""
 	must(t, e.pool.QueryRow(context.Background(), `SELECT id::text FROM requests WHERE team_id = $1`, e.keys.OtherTeamID).Scan(&other))
 	e.want(404, "not_found", "GET", g.url+"/admin/requests/"+other, e.keys.OrgAdmin, "")
-	for _, p := range []string{"requests", "attempts/unknown", "alerts", "teams", "traffic"} {
-		if r := e.want(200, "", "GET", g.url+"/admin/"+p, e.keys.OrgAdmin, ""); strings.Contains(r.body, other) {
+	// Give the other org something to leak in every list, then look for its name.
+	e.control(e.mockA, `{"mode":"no_usage","chunks":2}`)
+	e.want(200, "", "POST", g.url+"/v1/chat/completions", e.keys.OtherMember, chatBody)
+	e.control(e.mockA, `{"mode":"overbill","chunks":2}`)
+	e.want(200, "", "POST", g.url+"/v1/chat/completions", e.keys.OtherMember, chatBody)
+	for _, p := range []string{"requests", "attempts/unknown", "alerts", "teams"} {
+		if r := e.want(200, "", "GET", g.url+"/admin/"+p, e.keys.OrgAdmin, ""); strings.Contains(r.body, "globex") {
 			t.Errorf("%s leaks another org", p)
 		}
+		if r := e.want(200, "", "GET", g.url+"/admin/"+p, e.keys.Platform, ""); !strings.Contains(r.body, "globex") {
+			t.Errorf("%s has nothing to leak, so the check above proves nothing", p)
+		}
+	}
+	sum := func(key string) (n int) {
+		var v struct{ Data []struct{ OK int } }
+		must(t, json.Unmarshal([]byte(e.want(200, "", "GET", g.url+"/admin/traffic", key, "").body), &v))
+		for _, s := range v.Data {
+			n += s.OK
+		}
+		return n
+	}
+	if own, all := sum(e.keys.OrgAdmin), sum(e.keys.Platform); own != 1 || all != 4 {
+		t.Errorf("traffic: org sees %d, platform sees %d", own, all)
+	}
+	for _, p := range []string{"requests", "attempts/unknown", "alerts", "teams", "traffic"} {
 		e.want(403, "forbidden", "GET", g.url+"/admin/"+p, e.keys.Member, "")
 	}
 	for _, p := range []string{"events", "health", "verify", "providers"} {

@@ -259,7 +259,7 @@ export function Held({ me, onOpen }: { me: Me; onOpen: Open }) {
 
 function Resolve({ attempt, done }: { attempt: Unknown; done: () => void }) {
   const [evidence, setEvidence] = useState('')
-  const [tokens, setTokens] = useState({ in: '', out: '' })
+  const [tokens, setTokens] = useState({ in: '', cached: '', write: '', out: '' })
   const [error, setError] = useState('')
   const send = (body: object) => api('POST', `/admin/attempts/${attempt.id}/reconcile`, { evidence, ...body }).then(done, (e) => setError(e.message))
   return (
@@ -267,9 +267,11 @@ function Resolve({ attempt, done }: { attempt: Unknown; done: () => void }) {
       <p className="text-sm break-all text-muted">Look up client request ID {attempt.id} at the provider.</p>
       <Field label="Evidence" value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Usage export of 30 Nov, line 42" hint="Recorded in the ledger. At least 10 characters." />
       <div className="flex flex-wrap items-end gap-3">
-        <div className="w-28"><Field label="Tokens in" inputMode="numeric" value={tokens.in} onChange={(e) => setTokens({ ...tokens, in: e.target.value })} /></div>
+        <div className="w-28"><Field label="Uncached in" inputMode="numeric" value={tokens.in} onChange={(e) => setTokens({ ...tokens, in: e.target.value })} /></div>
+        <div className="w-28"><Field label="Cached in" inputMode="numeric" placeholder="0" value={tokens.cached} onChange={(e) => setTokens({ ...tokens, cached: e.target.value })} /></div>
+        <div className="w-28"><Field label="Cache write" inputMode="numeric" placeholder="0" value={tokens.write} onChange={(e) => setTokens({ ...tokens, write: e.target.value })} /></div>
         <div className="w-28"><Field label="Tokens out" inputMode="numeric" value={tokens.out} onChange={(e) => setTokens({ ...tokens, out: e.target.value })} /></div>
-        <Button kind="primary" disabled={!/^\d+$/.test(tokens.in) || !/^\d+$/.test(tokens.out)} onClick={() => send({ action: 'settle', input_tokens: Number(tokens.in), output_tokens: Number(tokens.out) })}>Charge this usage</Button>
+        <Button kind="primary" disabled={!/^\d+$/.test(tokens.in) || !/^\d+$/.test(tokens.out)} onClick={() => send({ action: 'settle', input_tokens: Number(tokens.in), cached_tokens: Number(tokens.cached), cache_write_tokens: Number(tokens.write), output_tokens: Number(tokens.out) })}>Charge this usage</Button>
       </div>
       <div className="flex items-center gap-3">
         <Button kind="danger" disabled={!attempt.releasable} onClick={() => send({ action: 'release' })}>Release, not billed</Button>

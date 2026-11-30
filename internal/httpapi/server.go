@@ -56,9 +56,10 @@ type Server struct {
 	bg       sync.WaitGroup
 	adapters sync.Map
 
-	verifyMu  sync.Mutex
-	verifyAt  time.Time
-	verifyBad []string
+	verifyMu   sync.Mutex
+	verifyAt   time.Time
+	verifyBad  []string
+	verifyBusy bool
 }
 
 var errShutdown = errors.New("gateway shutting down")

@@ -22,7 +22,7 @@ GATEWAY_NAME=full-a LISTEN_ADDR=127.0.0.1:8081 start bin/gateway; FULL_A=${pids[
 GATEWAY_NAME=full-b LISTEN_ADDR=127.0.0.1:8082 start bin/gateway
 UNSAFE_NAIVE_BUDGET_BASELINE=1 GATEWAY_NAME=naive-a LISTEN_ADDR=127.0.0.1:8083 start bin/gateway
 UNSAFE_NAIVE_BUDGET_BASELINE=1 GATEWAY_NAME=naive-b LISTEN_ADDR=127.0.0.1:8084 start bin/gateway
-for p in 8081 8082 8083 8084; do for i in $(seq 50); do curl -sf localhost:$p/readyz >/dev/null && break; sleep .2; done; done
+for p in 8081 8082 8083 8084; do for i in $(seq 50); do curl -sf localhost:$p/readyz >/dev/null && break; sleep .2; done; curl -sf localhost:$p/readyz >/dev/null || { echo "gateway $p is not ready"; exit 1; }; done
 A="http://127.0.0.1:8081"
 adm() { curl -sf -X "$1" "$A$2" -H "Authorization: Bearer $ORG_ADMIN_KEY" -d "$3" >/dev/null; }
 adm PUT "/admin/teams/$TEAM_ID/budget" '{"limit_micro":900000000000000}'
@@ -35,7 +35,8 @@ for rep in $(seq "$REPS"); do
   for cfg in $(for t in direct naive full; do echo "$t:rate:50"; echo "$t:rate:200"; echo "$t:vus:64"; done | shuf); do
     IFS=: read -r t kind n <<<"$cfg"
     if [ "$kind" = rate ]; then export RATE=$n; unset VUS || true; else export VUS=$n; unset RATE || true; fi
-    s=$(URLS=$(url "$t") KEY=$MEMBER_KEY k6 run --quiet --no-usage-report eval/load.js 2>/dev/null | tail -1)
+    s=$(URLS=$(url "$t") KEY=$MEMBER_KEY k6 run --quiet --no-usage-report eval/load.js 2>>/tmp/eval.log | tail -1)
+    jq -e .p50_ms >/dev/null <<<"$s" || { echo "k6 failed for $cfg"; exit 1; }
     echo "{\"rep\":$rep,\"target\":\"$t\",\"kind\":\"$kind\",\"n\":$n,\"result\":$s}" | tee -a "$OUT/load.jsonl"
   done
 done

@@ -88,6 +88,9 @@ func Load() (c Config, err error) {
 	if err == nil && (c.DatabaseURL == "" || c.RedisURL == "") {
 		err = fmt.Errorf("DATABASE_URL and REDIS_URL are required")
 	}
+	if err == nil && c.ReconcileAge < c.RequestTimeout {
+		err = fmt.Errorf("RECONCILE_MIN_AGE must not be below REQUEST_TIMEOUT")
+	}
 	if err == nil && c.DeadAfter < 3*c.Heartbeat {
 		err = fmt.Errorf("DEAD_AFTER must be at least three heartbeats")
 	}

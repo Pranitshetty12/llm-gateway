@@ -31,7 +31,7 @@ export function App() {
   }, [theme])
   useEffect(() => {
     if (!session.get()) return
-    api<Me>('GET', '/admin/me').then(setMe, () => session.clear()).finally(() => setChecking(false))
+    api<Me>('GET', '/admin/me').then(setMe, (e) => (e.status === 401 || e.status === 403) && session.clear()).finally(() => setChecking(false))
   }, [])
   if (checking) return null
   if (!me) return <SignIn onDone={setMe} />
@@ -133,9 +133,9 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
 
 // Books reports the server-side check of every ledger invariant.
 function Books() {
-  const { data, error } = usePoll<{ violations: string[] }>('/admin/verify', 5000)
+  const { data, error } = usePoll<{ violations: string[]; pending?: boolean }>('/admin/verify', 5000)
   if (error) return <span className="text-sm"><Status tone="bad">Gateway not answering</Status></span>
-  if (!data) return null
+  if (!data || data.pending) return null
   const n = data.violations.length
   return (
     <span className="text-sm" title={n ? data.violations.join('\n') : 'Every ledger invariant holds'}>

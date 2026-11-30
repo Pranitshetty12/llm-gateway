@@ -34,9 +34,17 @@ func main() {
 func reconcileExport(ctx context.Context, pool *pgxpool.Pool, provider, src string) error {
 	var in io.ReadCloser
 	if strings.HasPrefix(src, "http") {
-		resp, err := http.Get(src)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
 		if err != nil {
 			return err
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return err
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return fmt.Errorf("export returned HTTP %d", resp.StatusCode)
 		}
 		in = resp.Body
 	} else {
@@ -48,7 +56,7 @@ func reconcileExport(ctx context.Context, pool *pgxpool.Pool, provider, src stri
 	}
 	defer in.Close()
 	var x reconcile.Export
-	if err := json.NewDecoder(in).Decode(&x); err != nil {
+	if err := json.NewDecoder(io.LimitReader(in, 256<<20)).Decode(&x); err != nil {
 		return err
 	}
 	age := 7 * time.Minute

@@ -17,6 +17,15 @@ M = [
     ("provider 5xx treated as not billed", "internal/provider/provider.go", "if refusals[resp.StatusCode] {", "if true {"),
 ]
 
+# A catch counts only if one of the tests written for that rule failed.
+EXPECT = {'hard budget check removed': ['TestGate', 'TestLedgerStateMachine'],
+          'crashed SENT attempts refunded instead of held': ['TestCrashAtEveryTransition'],
+          'settling keeps the reservation': ['TestLedgerStateMachine'],
+          'failover allowed after output started': ['TestNoFailoverAfterOutput'],
+          'tenant check removed from team admin': ['TestAuthAndTenancy'],
+          'cache key ignores the team': ['TestCache'],
+          'provider 5xx treated as not billed': ['TestFailover', 'TestStatusClassification']}
+
 
 def git(*a):
     return subprocess.run(["git", *a], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
@@ -50,8 +59,8 @@ try:
             code, failed, _ = tests()
         finally:
             f.write_text(text, encoding="utf-8", newline="\n")
-        out["mutations"].append({"name": name, "file": path, "caught": bool(failed), "failed_tests": failed})
-        print(("CAUGHT " if failed else "MISSED ") + name, failed, flush=True)
+        out["mutations"].append({"name": name, "file": path, "caught": bool(set(failed) & set(EXPECT[name])), "expected": EXPECT[name], "failed_tests": failed})
+        print(("CAUGHT " if set(failed) & set(EXPECT[name]) else "MISSED ") + name, failed, flush=True)
 finally:
     git("switch", start if start != "HEAD" else "--detach", *([commit] if start == "HEAD" else []))
     git("branch", "-D", "mutation-check")

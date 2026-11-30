@@ -63,6 +63,8 @@ func (s *Server) admin(action string, roles []string, f adminFunc) http.HandlerF
 				tx.QueryRow(ctx, `SELECT org_id::text FROM teams WHERE id = $1`, t).Scan(&org)
 			} else if action == "key.revoke" {
 				tx.QueryRow(ctx, `SELECT org_id::text FROM api_keys WHERE id = $1`, target).Scan(&org)
+			} else if action == "attempt.reconcile" {
+				tx.QueryRow(ctx, `SELECT t.org_id::text FROM attempts a JOIN teams t ON t.id = a.team_id WHERE a.id = $1`, target).Scan(&org)
 			}
 			_, err = tx.Exec(ctx, `INSERT INTO audit_log (org_id, actor_key_id, action, target) VALUES ($1,$2,$3,$4)`, org, who.KeyID, action, target)
 			return err

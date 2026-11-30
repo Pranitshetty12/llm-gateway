@@ -82,6 +82,7 @@ func Apply(ctx context.Context, l *ledger.Ledger, provider string, x Export, min
 }
 
 // Settle charges reported usage at the price version the attempt reserved with.
+// It also corrects a release that turned out wrong; that charge is an overrun.
 func Settle(ctx context.Context, l *ledger.Ledger, attempt string, u ledger.Usage, actor, evidence string) error {
 	if !u.Valid() {
 		return errors.New("usage is invalid")
@@ -89,7 +90,8 @@ func Settle(ctx context.Context, l *ledger.Ledger, attempt string, u ledger.Usag
 	var p ledger.Price
 	err := l.Pool.QueryRow(ctx, `SELECT v.input_per_mtok, v.cached_per_mtok, v.cache_write_per_mtok, v.output_per_mtok, v.long_threshold,
 		v.long_input_per_mtok, v.long_cached_per_mtok, v.long_cache_write_per_mtok, v.long_output_per_mtok
-		FROM attempts a JOIN price_versions v ON v.id = a.price_version_id WHERE a.id = $1 AND a.state = 'UNKNOWN'`, attempt).
+		FROM attempts a JOIN price_versions v ON v.id = a.price_version_id
+		WHERE a.id = $1 AND (a.state = 'UNKNOWN' OR a.state = 'RELEASED' AND a.reason LIKE 'reconciled%')`, attempt).
 		Scan(&p.Base.Input, &p.Base.Cached, &p.Base.CacheWrite, &p.Base.Output, &p.LongThreshold, &p.Long.Input, &p.Long.Cached, &p.Long.CacheWrite, &p.Long.Output)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ledger.ErrTransition

@@ -47,8 +47,16 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// Liveness must not queue behind request traffic: a starved heartbeat makes
+	// a healthy gateway look dead and its requests get taken over.
+	ctlPool, err := store.Open(ctx, cfg.DatabaseURL, 3)
+	if err != nil {
+		return err
+	}
+	defer ctlPool.Close()
 	led := &ledger.Ledger{Pool: pool, Gateway: ids.New()}
-	if err := led.Heartbeat(ctx, cfg.Name, nil, 0); err != nil {
+	ctl := &ledger.Ledger{Pool: ctlPool, Gateway: led.Gateway}
+	if err := ctl.Heartbeat(ctx, cfg.Name, nil, 0); err != nil {
 		return errors.New("database is not reachable or not migrated")
 	}
 	cat, err := router.NewCatalog(ctx, pool)
@@ -63,6 +71,9 @@ func run(log *slog.Logger) error {
 		srv.Budget = &naive.Budget{Pool: pool}
 	}
 	srv.Init()
+	if cfg.DemoControls {
+		log.Warn("demo failure controls are enabled; never do this outside a local demo")
+	}
 	if cfg.MetricsAddr != "" {
 		obs.Serve(cfg.MetricsAddr, pool, srv.InFlight)
 	}
@@ -79,7 +90,7 @@ func run(log *slog.Logger) error {
 	loops, stopLoops := context.WithCancel(ctx)
 	defer stopLoops()
 	go every(loops, cfg.Heartbeat, func(c context.Context) {
-		if err := led.Heartbeat(c, cfg.Name, srv.HealthJSON(), srv.InFlight()); err != nil {
+		if err := ctl.Heartbeat(c, cfg.Name, srv.HealthJSON(), srv.InFlight()); err != nil {
 			log.Warn("heartbeat failed")
 		}
 	})
@@ -89,7 +100,7 @@ func run(log *slog.Logger) error {
 		}
 	})
 	go every(loops, cfg.DeadAfter/3, func(c context.Context) {
-		rel, unk, err := led.Recover(c, cfg.DeadAfter, cfg.SentMax)
+		rel, unk, err := ctl.Recover(c, cfg.DeadAfter, cfg.SentMax)
 		if err != nil {
 			log.Warn("recovery failed")
 		} else if rel+unk > 0 {
@@ -128,7 +139,7 @@ func run(log *slog.Logger) error {
 	stopLoops()
 	c3, cancel3 := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel3()
-	return led.Stop(c3)
+	return ctl.Stop(c3)
 }
 
 // every runs f with a timeout on each tick until ctx ends.
