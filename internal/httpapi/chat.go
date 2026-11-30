@@ -13,10 +13,14 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"github.com/Pranitshetty12/llm-gateway/internal/auth"
+	"github.com/Pranitshetty12/llm-gateway/internal/cache"
 	"github.com/Pranitshetty12/llm-gateway/internal/failpoint"
 	"github.com/Pranitshetty12/llm-gateway/internal/ids"
 	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/obs"
 	"github.com/Pranitshetty12/llm-gateway/internal/provider"
 	"github.com/Pranitshetty12/llm-gateway/internal/router"
 )
@@ -35,12 +39,27 @@ type call struct {
 	n      int   // provider attempts made
 	stream bool  // response headers sent
 	text   strings.Builder
+	over   bool // text exceeded the cacheable size
 	usage  *ledger.Usage
 	finish string
+	key    *cache.Key    // nil when this request may not use the cache
 	ticket router.Ticket // breaker ticket of the current attempt
 }
 
 func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
+	ctx0, span := obs.Span(r.Context(), "chat")
+	r = r.WithContext(ctx0)
+	started, outcome, streamed := time.Now(), "rejected", "false"
+	defer func() {
+		span.SetAttributes(attribute.String("outcome", outcome))
+		span.End()
+		obs.Requests.WithLabelValues(outcome).Inc()
+		obs.Duration.WithLabelValues(streamed).Observe(time.Since(started).Seconds())
+	}()
+	writeErr := func(w http.ResponseWriter, e *apiError) {
+		outcome = e.Code
+		writeErr(w, e)
+	}
 	who, e := s.authenticate(r, auth.Member)
 	if e != nil {
 		writeErr(w, e)
@@ -67,6 +86,9 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := &call{s: s, w: w, who: who, q: q, bound: q.inputBound()}
+	if q.Stream {
+		streamed = "true"
+	}
 	routes, e := c.candidates()
 	if e != nil {
 		writeErr(w, e)
@@ -109,6 +131,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("X-Gateway-Request-Id", c.id)
+	span.SetAttributes(attribute.String("request.id", c.id), attribute.String("model", q.Model))
 
 	status, code := "FAILED", "internal_error"
 	httpStatus := 500
@@ -121,7 +144,17 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	defer stop(nil)
 	defer context.AfterFunc(s.stopCtx, func() { stop(errShutdown) })()
 
-	e = c.run(ctx, routes)
+	if hit := c.lookup(r, routes); hit != nil {
+		e = c.serveHit(hit)
+	} else {
+		e = c.run(ctx, routes)
+	}
+	defer func() {
+		outcome = strings.ToLower(status)
+		if c.stream {
+			obs.Streams.Dec()
+		}
+	}()
 	switch {
 	case e == nil:
 		status, code, httpStatus = "COMPLETED", "", 200
@@ -259,6 +292,7 @@ func (c *call) attempt(ctx context.Context, rt router.Route) (retry bool, _ *api
 	defer s.Health.Neutral(c.ticket) // no effect if a real outcome was reported
 	// Nothing from an earlier attempt may leak into this one.
 	c.text.Reset()
+	c.over = false
 	c.finish, c.usage = "", nil
 	out := c.maxOut(rt)
 	amount, err := rt.Price.Reserve(c.bound, out)
@@ -267,6 +301,8 @@ func (c *call) attempt(ctx context.Context, rt router.Route) (retry bool, _ *api
 		return false, errf(400, "unbounded_cost", "cost cannot be bounded")
 	}
 	id := ids.New()
+	ctx, span := obs.Span(ctx, "attempt", attribute.String("provider", rt.Provider), attribute.String("attempt.id", id))
+	defer span.End()
 	failpoint.Hit("before_reserve")
 	if ctx.Err() != nil {
 		return false, errf(499, "client_disconnected", "client disconnected")
@@ -274,8 +310,10 @@ func (c *call) attempt(ctx context.Context, rt router.Route) (retry bool, _ *api
 	// A client disconnect must not cancel these writes halfway.
 	dbctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbWait)
 	defer cancel()
-	err = s.Budget.Reserve(dbctx, ledger.Reservation{AttemptID: id, RequestID: c.id, TeamID: c.who.TeamID, ProviderID: rt.ProviderID,
+	opctx, done := obs.Op(dbctx, "reserve")
+	err = s.Budget.Reserve(opctx, ledger.Reservation{AttemptID: id, RequestID: c.id, TeamID: c.who.TeamID, ProviderID: rt.ProviderID,
 		UpstreamModel: rt.Upstream, PriceID: rt.Price.ID, Amount: amount, InputBound: c.bound, MaxOutput: out})
+	done()
 	if err != nil {
 		s.Health.Neutral(c.ticket)
 		switch {
@@ -305,7 +343,10 @@ func (c *call) attempt(ctx context.Context, rt router.Route) (retry bool, _ *api
 		}
 	}()
 
-	if err := s.Budget.MarkSent(dbctx, id); err != nil {
+	opctx, done = obs.Op(dbctx, "send")
+	err = s.Budget.MarkSent(opctx, id)
+	done()
+	if err != nil {
 		s.Health.Neutral(c.ticket)
 		// No network I/O has happened, whatever the database committed.
 		s.durable("release", id, func(ctx context.Context) error {
@@ -388,10 +429,14 @@ func (c *call) failed(ctx context.Context, rt router.Route, err error) (retry bo
 // closeAttempt applies the money rules exactly once.
 func (s *Server) closeAttempt(id string, rt router.Route, u *ledger.Usage, err error) {
 	if u != nil {
+		obs.Attempts.WithLabelValues(rt.Provider, "settled").Inc()
 		charge := rt.Price.Charge(*u)
 		s.durable("settle", id, func(ctx context.Context) error {
+			ctx, done := obs.Op(ctx, "settle")
 			over, err := s.Budget.Settle(ctx, id, charge, *u, "provider usage")
+			done()
 			if over {
+				obs.Overruns.Inc()
 				s.Log.Error("ALERT provider charged above reservation", "attempt", id, "charged_micro", charge)
 			}
 			return err
@@ -406,6 +451,7 @@ func (s *Server) closeAttempt(id string, rt router.Route, u *ledger.Usage, err e
 			outcome, reason = pe.Outcome, pe.Msg
 		}
 	}
+	obs.Attempts.WithLabelValues(rt.Provider, [...]string{"not_sent", "refused", "unknown"}[outcome]).Inc()
 	s.durable("close", id, func(ctx context.Context) error {
 		switch outcome {
 		case provider.NotSent:

@@ -22,7 +22,7 @@ type fixture struct {
 
 func newFixture(e *env) *fixture {
 	f := &fixture{e: e, l: &ledger.Ledger{Pool: e.pool, Gateway: ids.New()}, team: e.keys.TeamID}
-	must(e.t, f.l.Heartbeat(context.Background(), "test"))
+	must(e.t, f.l.Heartbeat(context.Background(), "test", nil, 0))
 	must(e.t, e.pool.QueryRow(context.Background(), `SELECT provider_id::text, id FROM price_versions ORDER BY id LIMIT 1`).Scan(&f.provider, &f.price))
 	return f
 }

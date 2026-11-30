@@ -128,9 +128,13 @@ func (l *Ledger) Balance(ctx context.Context, team string) (b Balance, err error
 }
 
 // Heartbeat registers this gateway or refreshes it, using the database clock.
-func (l *Ledger) Heartbeat(ctx context.Context, name string) error {
-	_, err := l.Pool.Exec(ctx, `INSERT INTO gateways (id, name) VALUES ($1, $2)
-		ON CONFLICT (id) DO UPDATE SET heartbeat_at = now()`, l.Gateway, name)
+// health is published for the dashboard only.
+func (l *Ledger) Heartbeat(ctx context.Context, name string, health []byte, inFlight int64) error {
+	if len(health) == 0 {
+		health = []byte("{}")
+	}
+	_, err := l.Pool.Exec(ctx, `INSERT INTO gateways (id, name, health, in_flight) VALUES ($1, $2, $3::jsonb, $4)
+		ON CONFLICT (id) DO UPDATE SET heartbeat_at = now(), health = $3::jsonb, in_flight = $4`, l.Gateway, name, string(health), inFlight)
 	return err
 }
 

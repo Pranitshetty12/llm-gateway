@@ -1,0 +1,13 @@
+groups:
+  - name: money
+    rules:
+      - alert: ReservationExceeded
+        expr: increase(gateway_reservation_exceeded_total[10m]) > 0
+        annotations: {summary: "A provider billed above its reservation; the bound assumption is broken"}
+      - alert: LedgerWritesPending
+        expr: gateway_ledger_writes_pending > 0
+        for: 1m
+        annotations: {summary: "Ledger writes are being retried; money is held"}
+      - alert: GatewayDown
+        expr: up{job="gateway"} == 0
+        for: 30s

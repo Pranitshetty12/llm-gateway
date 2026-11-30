@@ -6,3 +6,11 @@ code=$(curl -s -o /tmp/bsg-smoke.json -w '%{http_code}' localhost:8080/v1/chat/c
   -H "Authorization: Bearer $MEMBER_KEY" -d '{"model":"demo-chat","messages":[{"role":"user","content":"hi"}]}')
 [ "$code" = 200 ] || { echo "expected 200, got $code"; cat /tmp/bsg-smoke.json; exit 1; }
 MSYS_NO_PATHCONV=1 docker compose exec -T gateway-a /gwctl verify
+# Metrics and traces arrive (retry: scrapes and batches are periodic).
+for i in $(seq 30); do
+  up=$(curl -s 'localhost:9091/api/v1/query?query=sum(up)' | grep -c '"2"' || true)
+  tr=$(MSYS_NO_PATHCONV=1 docker compose exec -T lb wget -qO- 'http://tempo:3200/api/search?limit=1' 2>/dev/null | grep -c traceID || true)
+  [ "$up" = 1 ] && [ "$tr" -ge 1 ] && { echo "metrics and traces OK"; exit 0; }
+  sleep 2
+done
+echo "observability not ready: up=$up traces=$tr"; exit 1

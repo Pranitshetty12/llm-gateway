@@ -11,12 +11,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Pranitshetty12/llm-gateway/internal/cache"
 	"github.com/Pranitshetty12/llm-gateway/internal/config"
 	"github.com/Pranitshetty12/llm-gateway/internal/httpapi"
 	"github.com/Pranitshetty12/llm-gateway/internal/ids"
 	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
 	"github.com/Pranitshetty12/llm-gateway/internal/limits"
 	"github.com/Pranitshetty12/llm-gateway/internal/naive"
+	"github.com/Pranitshetty12/llm-gateway/internal/obs"
 	"github.com/Pranitshetty12/llm-gateway/internal/provider"
 	"github.com/Pranitshetty12/llm-gateway/internal/router"
 	"github.com/Pranitshetty12/llm-gateway/internal/store"
@@ -46,7 +48,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	led := &ledger.Ledger{Pool: pool, Gateway: ids.New()}
-	if err := led.Heartbeat(ctx, cfg.Name); err != nil {
+	if err := led.Heartbeat(ctx, cfg.Name, nil, 0); err != nil {
 		return errors.New("database is not reachable or not migrated")
 	}
 	cat, err := router.NewCatalog(ctx, pool)
@@ -54,18 +56,30 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	guard := provider.Guard{Allow: cfg.AllowHosts}
-	srv := &httpapi.Server{Cfg: cfg, Pool: pool, Ledger: led, Budget: led, Limiter: lim, Catalog: cat,
+	srv := &httpapi.Server{Cfg: cfg, Pool: pool, Ledger: led, Budget: led, Limiter: lim, Cache: &cache.Cache{RDB: lim.RDB, TTL: cfg.CacheTTL}, Catalog: cat,
 		Health: router.NewHealth(cfg.BreakerFailures, cfg.BreakerCooldown), Client: guard.Client(cfg.ProviderConns), Guard: guard, Log: log}
 	if cfg.NaiveBudget {
 		log.Warn("UNSAFE naive budget baseline is active")
 		srv.Budget = &naive.Budget{Pool: pool}
 	}
 	srv.Init()
+	if cfg.MetricsAddr != "" {
+		obs.Serve(cfg.MetricsAddr, pool, srv.InFlight)
+	}
+	stopTracing, err := obs.Tracing(ctx, cfg.Name)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		c, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		stopTracing(c)
+	}()
 
 	loops, stopLoops := context.WithCancel(ctx)
 	defer stopLoops()
 	go every(loops, cfg.Heartbeat, func(c context.Context) {
-		if err := led.Heartbeat(c, cfg.Name); err != nil {
+		if err := led.Heartbeat(c, cfg.Name, srv.HealthJSON(), srv.InFlight()); err != nil {
 			log.Warn("heartbeat failed")
 		}
 	})

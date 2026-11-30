@@ -87,7 +87,7 @@ func (a *anthropic) Start(ctx context.Context, r *Request) (Stream, error) {
 		}
 	}
 	body.System = strings.Join(system, "\n\n")
-	b, err := a.post(ctx, "/messages", body, map[string]string{"X-Api-Key": a.key, "Anthropic-Version": "2023-06-01"})
+	b, err := a.post(ctx, "/messages", body, map[string]string{"X-Client-Request-Id": r.AttemptID, "X-Api-Key": a.key, "Anthropic-Version": "2023-06-01"})
 	if err != nil {
 		return nil, err
 	}

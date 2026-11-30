@@ -4,14 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Pranitshetty12/llm-gateway/internal/cache"
 	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
+	"github.com/Pranitshetty12/llm-gateway/internal/obs"
 	"github.com/Pranitshetty12/llm-gateway/internal/provider"
 	"github.com/Pranitshetty12/llm-gateway/internal/router"
 )
@@ -40,8 +44,14 @@ func (c *call) relay(rt router.Route, st provider.Stream) (usage *ledger.Usage, 
 		if ev.Finish != "" {
 			c.finish = ev.Finish
 		}
-		if !c.q.Stream {
+		if !c.q.Stream || c.key != nil && !c.over {
 			c.text.WriteString(ev.Delta)
+			if c.q.Stream && c.text.Len() > cache.MaxBytes { // keep stream memory bounded
+				c.over = true
+				c.text.Reset()
+			}
+		}
+		if !c.q.Stream {
 			continue
 		}
 		if ev.Delta != "" {
@@ -70,6 +80,7 @@ func (c *call) startStream(rt router.Route) {
 	c.w.Header().Set("Content-Type", "text/event-stream")
 	c.w.Header().Set("X-Accel-Buffering", "no")
 	c.stream = true
+	obs.Streams.Inc()
 	c.w.WriteHeader(200)
 }
 
@@ -106,6 +117,7 @@ func usageJSON(u *ledger.Usage) map[string]any {
 
 // complete ends a successful response. The attempt is already closed.
 func (c *call) complete(rt router.Route) *apiError {
+	c.store()
 	if !c.q.Stream {
 		c.headers(rt)
 		body := map[string]any{"id": "chatcmpl-" + c.id, "object": "chat.completion", "created": time.Now().Unix(), "model": c.q.Model,
@@ -130,6 +142,56 @@ func (c *call) complete(rt router.Route) *apiError {
 	}
 	c.write("data: [DONE]\n\n")
 	return nil
+}
+
+// lookup returns a cached response when the team opted in. The key contains the
+// team, so tenants can never see each other's entries.
+func (c *call) lookup(r *http.Request, routes []router.Route) *cache.Entry {
+	if !c.who.CacheEnabled || c.s.Cache == nil || r.Header.Get("X-Gateway-Cache") == "bypass" {
+		return nil
+	}
+	ids := []string{}
+	for _, rt := range routes {
+		ids = append(ids, fmt.Sprintf("%s|%s|%d", rt.ProviderID, rt.Upstream, c.maxOut(rt)))
+	}
+	sort.Strings(ids)
+	c.key = &cache.Key{Team: c.who.TeamID, Model: c.q.Model, Routes: ids, Messages: c.q.messages, Temperature: c.q.Temperature,
+		TopP: c.q.TopP, Stop: c.q.stop, Seed: c.q.Seed}
+	ctx, cancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
+	defer cancel()
+	hit := c.s.Cache.Get(ctx, *c.key)
+	result := "miss"
+	if hit != nil {
+		result = "hit"
+	}
+	obs.Cache.WithLabelValues(result).Inc()
+	c.w.Header().Set("X-Gateway-Cache", result)
+	return hit
+}
+
+// serveHit answers from the cache: no attempt, no cost.
+func (c *call) serveHit(e *cache.Entry) *apiError {
+	c.finish, c.usage, c.key = e.Finish, &e.Usage, nil
+	rt := router.Route{Provider: "cache"}
+	if !c.q.Stream {
+		c.text.WriteString(e.Text)
+		return c.complete(rt)
+	}
+	c.startStream(rt)
+	if c.chunk(map[string]any{"role": "assistant", "content": e.Text}, nil) != nil {
+		return errf(499, "client_disconnected", "client disconnected")
+	}
+	return c.complete(rt)
+}
+
+// store caches a response that completed with valid usage.
+func (c *call) store() {
+	if c.key == nil || c.usage == nil || c.over {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	c.s.Cache.Put(ctx, *c.key, cache.Entry{Text: c.text.String(), Finish: c.finish, Usage: *c.usage})
 }
 
 // begin records the logical request and enforces idempotency.

@@ -23,6 +23,9 @@ type Config struct {
 	DrainTimeout                            time.Duration
 	BreakerFailures                         int
 	BreakerCooldown                         time.Duration
+	MetricsAddr                             string
+	CacheTTL, ReconcileAge                  time.Duration
+	DemoControls                            bool
 	NaiveBudget                             bool
 }
 
@@ -75,6 +78,11 @@ func Load() (c Config, err error) {
 			c.AllowHosts[h] = true
 		}
 	}
+	c.MetricsAddr = os.Getenv("METRICS_ADDR")
+	c.CacheTTL = dur("CACHE_TTL", 5*time.Minute)
+	// Nothing may be declared unbilled while its request could still be running.
+	c.ReconcileAge = dur("RECONCILE_MIN_AGE", c.SentMax)
+	c.DemoControls = os.Getenv("DEMO_CONTROLS") == "1"
 	// The unsafe baseline exists only to be measured against.
 	c.NaiveBudget = os.Getenv("UNSAFE_NAIVE_BUDGET_BASELINE") == "1"
 	if err == nil && (c.DatabaseURL == "" || c.RedisURL == "") {

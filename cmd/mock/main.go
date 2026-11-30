@@ -27,6 +27,8 @@ type Behavior struct {
 	ChunkSize int    `json:"chunk_size"` // bytes per chunk, for backpressure tests
 }
 
+type usage struct{ Input, Cached, CacheWrite, Output int64 }
+
 type server struct {
 	mu                  sync.Mutex
 	b                   Behavior
@@ -37,7 +39,9 @@ type server struct {
 	written             int64
 	billedIn, billedOut int64
 	authSeen            bool
-	seen                map[string]int // attempt id -> times received
+	since               time.Time
+	billed              map[string]usage // attempt id -> usage, kept across /control
+	seen                map[string]int   // attempt id -> times received
 }
 
 func main() {
@@ -45,13 +49,14 @@ func main() {
 	if addr == "" {
 		addr = ":9000"
 	}
-	s := &server{b: Behavior{Mode: "ok", Chunks: 8}, release: make(chan struct{}), seen: map[string]int{}}
+	s := &server{b: Behavior{Mode: "ok", Chunks: 8}, release: make(chan struct{}), seen: map[string]int{}, since: time.Now(), billed: map[string]usage{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) { s.chat(w, r, false) })
 	mux.HandleFunc("POST /v1/messages", func(w http.ResponseWriter, r *http.Request) { s.chat(w, r, true) })
 	mux.HandleFunc("PUT /control", s.control)
 	mux.HandleFunc("POST /release", s.doRelease)
 	mux.HandleFunc("GET /stats", s.stats)
+	mux.HandleFunc("GET /usage", s.usage)
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	log.Printf("mock provider on %s", addr)
 	log.Fatal((&http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}).ListenAndServe())
@@ -96,6 +101,17 @@ func (s *server) stats(w http.ResponseWriter, _ *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"inflight": s.inflight, "calls": s.calls, "canceled": s.canceled,
 		"bytes_written": s.written, "duplicate_attempts": dup,
 		"auth_seen": s.authSeen, "billed_in": s.billedIn, "billed_out": s.billedOut})
+}
+
+// usage is a complete billing export since this mock started.
+func (s *server) usage(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list := []map[string]any{}
+	for id, u := range s.billed {
+		list = append(list, map[string]any{"id": id, "usage": u})
+	}
+	json.NewEncoder(w).Encode(map[string]any{"from": s.since, "to": time.Now(), "entries": list})
 }
 
 func (s *server) chat(w http.ResponseWriter, r *http.Request, anth bool) {
@@ -188,6 +204,9 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request, anth bool) {
 	s.mu.Lock()
 	s.billedIn += in
 	s.billedOut += out
+	if id := r.Header.Get("X-Client-Request-Id"); id != "" && len(s.billed) < 200_000 {
+		s.billed[id] = usage{Input: in, Output: out}
+	}
 	s.mu.Unlock()
 	word := "mock "
 	if b.ChunkSize > 0 {

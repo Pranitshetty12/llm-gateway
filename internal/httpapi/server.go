@@ -15,10 +15,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Pranitshetty12/llm-gateway/internal/auth"
+	"github.com/Pranitshetty12/llm-gateway/internal/cache"
 	"github.com/Pranitshetty12/llm-gateway/internal/config"
 	"github.com/Pranitshetty12/llm-gateway/internal/ids"
 	"github.com/Pranitshetty12/llm-gateway/internal/ledger"
 	"github.com/Pranitshetty12/llm-gateway/internal/limits"
+	"github.com/Pranitshetty12/llm-gateway/internal/obs"
 	"github.com/Pranitshetty12/llm-gateway/internal/provider"
 	"github.com/Pranitshetty12/llm-gateway/internal/router"
 )
@@ -40,6 +42,7 @@ type Server struct {
 	Ledger  *ledger.Ledger
 	Budget  Budget
 	Limiter *limits.Limiter
+	Cache   *cache.Cache
 	Catalog *router.Catalog
 	Health  *router.Health
 	Client  *http.Client
@@ -58,6 +61,15 @@ var errShutdown = errors.New("gateway shutting down")
 
 // Init prepares internal state. Call once before Handler.
 func (s *Server) Init() { s.stopCtx, s.stop = context.WithCancelCause(context.Background()) }
+
+// InFlight is the number of requests being served.
+func (s *Server) InFlight() int64 { return s.inflight.Load() }
+
+// HealthJSON is this gateway's view of its providers.
+func (s *Server) HealthJSON() []byte {
+	b, _ := json.Marshal(s.Health.Snapshot())
+	return b
+}
 
 // Drain refuses new work.
 func (s *Server) Drain() { s.draining.Store(true) }
@@ -85,6 +97,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("GET /readyz", s.ready)
 	s.adminRoutes(mux)
+	s.opsRoutes(mux)
 	return s.wrap(mux)
 }
 
@@ -229,8 +242,10 @@ func (s *Server) durable(what, attempt string, f func(context.Context) error) {
 		return
 	}
 	s.bg.Add(1)
+	obs.Pending.Inc()
 	go func() {
 		defer s.bg.Done()
+		defer obs.Pending.Dec()
 		wait := 200 * time.Millisecond
 		for range 12 {
 			time.Sleep(wait)
