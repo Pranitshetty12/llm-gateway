@@ -1,0 +1,124 @@
+{
+ "commit": "a2db67af8a004f1e342adbf5a914d28b0e4c6cb7",
+ "mutations": [
+  {
+   "name": "hard budget check removed",
+   "file": "internal/store/migrations/0002_ledger.sql",
+   "caught": true,
+   "expected": [
+    "TestGate",
+    "TestLedgerStateMachine"
+   ],
+   "failed_tests": [
+    "TestCrashUnderLoad",
+    "TestFailoverIsSeparatelyFunded",
+    "TestGate",
+    "TestIdempotency",
+    "TestLedgerConcurrent",
+    "TestLedgerStateMachine",
+    "TestOverrunIsRecordedAndBlocks"
+   ]
+  },
+  {
+   "name": "crashed SENT attempts refunded instead of held",
+   "file": "internal/ledger/ledger.go",
+   "caught": true,
+   "expected": [
+    "TestCrashAtEveryTransition"
+   ],
+   "failed_tests": [
+    "TestCrashAroundReleaseAndUnknown",
+    "TestCrashAtEveryTransition",
+    "TestIdempotencyAfterCrash"
+   ]
+  },
+  {
+   "name": "settling keeps the reservation",
+   "file": "internal/store/migrations/0002_ledger.sql",
+   "caught": true,
+   "expected": [
+    "TestLedgerStateMachine"
+   ],
+   "failed_tests": [
+    "TestAuthAndTenancy",
+    "TestBoundedRetriesAndBreaker",
+    "TestBreakerOpensOnMidStreamFailures",
+    "TestCache",
+    "TestCacheBypassedWhenRedisIsDown",
+    "TestCrashAtEveryTransition",
+    "TestCrashUnderLoad",
+    "TestDistributedRequestLimit",
+    "TestDrain",
+    "TestFailover",
+    "TestFailoverIsSeparatelyFunded",
+    "TestGate",
+    "TestHeartbeatSurvivesABusyPool",
+    "TestIdempotency",
+    "TestIdempotencyAfterCrash",
+    "TestLedgerConcurrent",
+    "TestLedgerStateMachine",
+    "TestMetricsAndOpsScoping",
+    "TestNaiveBaseline",
+    "TestNoTextLeaksBetweenAttempts",
+    "TestOverrunIsRecordedAndBlocks",
+    "TestPostgresOutage",
+    "TestRoutePolicies",
+    "TestSecretsAndPromptsAreNotStored",
+    "TestStreamingBothProtocols",
+    "TestTokenLimit",
+    "TestVerifierCatchesOverReservationAfterOverrun"
+   ]
+  },
+  {
+   "name": "failover allowed after output started",
+   "file": "internal/httpapi/chat.go",
+   "caught": true,
+   "expected": [
+    "TestNoFailoverAfterOutput"
+   ],
+   "failed_tests": [
+    "TestNoFailoverAfterOutput",
+    "TestSlowStreamTimesOut"
+   ]
+  },
+  {
+   "name": "tenant check removed from team admin",
+   "file": "internal/httpapi/admin.go",
+   "caught": true,
+   "expected": [
+    "TestAuthAndTenancy"
+   ],
+   "failed_tests": [
+    "TestAuthAndTenancy"
+   ]
+  },
+  {
+   "name": "cache key ignores the team",
+   "file": "internal/httpapi/stream.go",
+   "caught": true,
+   "expected": [
+    "TestCache"
+   ],
+   "failed_tests": [
+    "TestCache"
+   ]
+  },
+  {
+   "name": "provider 5xx treated as not billed",
+   "file": "internal/provider/provider.go",
+   "caught": true,
+   "expected": [
+    "TestFailover",
+    "TestStatusClassification"
+   ],
+   "failed_tests": [
+    "TestCrashAroundReleaseAndUnknown",
+    "TestFailover",
+    "TestFailoverIsSeparatelyFunded",
+    "TestReconcileFromExport",
+    "TestStatusClassification"
+   ]
+  }
+ ],
+ "baseline_passes": true
+}
