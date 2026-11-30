@@ -55,6 +55,10 @@ type Server struct {
 	stop     context.CancelCauseFunc
 	bg       sync.WaitGroup
 	adapters sync.Map
+
+	verifyMu  sync.Mutex
+	verifyAt  time.Time
+	verifyBad []string
 }
 
 var errShutdown = errors.New("gateway shutting down")

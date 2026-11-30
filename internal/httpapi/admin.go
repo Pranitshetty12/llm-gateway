@@ -281,9 +281,9 @@ func rows(ctx context.Context, tx pgx.Tx, sql string, args ...any) (any, string,
 }
 
 func (s *Server) listTeams(ctx context.Context, tx pgx.Tx, who *auth.Identity, _ *http.Request) (any, string, error) {
-	return rows(ctx, tx, `SELECT t.id::text, t.org_id::text, t.name, t.rpm_limit, t.tpm_limit, t.route_policy, t.cache_enabled,
+	return rows(ctx, tx, `SELECT t.id::text, t.org_id::text, o.name AS org, t.name, t.rpm_limit, t.tpm_limit, t.route_policy, t.cache_enabled,
 		b.limit_micro, b.spent_micro, b.reserved_micro, b.unknown_micro
-		FROM teams t JOIN budgets b ON b.team_id = t.id WHERE $1 = '' OR t.org_id::text = $1 ORDER BY t.name`, who.OrgID)
+		FROM teams t JOIN orgs o ON o.id = t.org_id JOIN budgets b ON b.team_id = t.id WHERE $1 = '' OR t.org_id::text = $1 ORDER BY o.name, t.name LIMIT 100`, who.OrgID)
 }
 
 func (s *Server) listAudit(ctx context.Context, tx pgx.Tx, who *auth.Identity, _ *http.Request) (any, string, error) {
@@ -292,6 +292,5 @@ func (s *Server) listAudit(ctx context.Context, tx pgx.Tx, who *auth.Identity, _
 }
 
 func (s *Server) listProviders(ctx context.Context, tx pgx.Tx, _ *auth.Identity, _ *http.Request) (any, string, error) {
-	data, _, err := rows(ctx, tx, `SELECT id::text, name, kind, base_url, enabled FROM providers ORDER BY name`)
-	return map[string]any{"providers": data, "health": s.Health.Snapshot(), "instance": s.Cfg.Name}, "", err
+	return rows(ctx, tx, `SELECT id::text, name, kind, base_url, enabled FROM providers ORDER BY name`)
 }

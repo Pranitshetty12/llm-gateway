@@ -1,0 +1,58 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/hanken-grotesk';
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+:root {
+  --bg: #ffffff;
+  --sunken: #f3f6f8;
+  --ink: #12202c;
+  --muted: #566572;
+  --line: #dbe2e7;
+  --accent: #1d55b0;
+  --spent: #2563c9;
+  --reserved: #0f8f7a;
+  --unknown: #c97a12;
+  --bad: #b3261e;
+  --good: #17734a;
+}
+[data-theme='dark'] {
+  --bg: #10181f;
+  --sunken: #17212a;
+  --ink: #e7edf2;
+  --muted: #9aabb8;
+  --line: #2a3843;
+  --accent: #86b1f5;
+  --spent: #4f8ae8;
+  --reserved: #1f9e88;
+  --unknown: #bd7a1a;
+  --bad: #f08a80;
+  --good: #62c797;
+}
+@theme inline {
+  --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-spent: var(--spent);
+  --color-reserved: var(--reserved);
+  --color-unknown: var(--unknown);
+  --color-bad: var(--bad);
+  --color-good: var(--good);
+}
+@layer base {
+  html { background: var(--bg); color: var(--ink); font-size: 15px; }
+  body { font-family: var(--font-sans); font-variant-numeric: tabular-nums; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: 0.5; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+}
+/* Texture is certainty: solid is spent, hatched is reserved, dotted is unknown. */
+.fill-spent { background-color: var(--spent); }
+.fill-reserved { background: repeating-linear-gradient(135deg, var(--reserved) 0 4px, color-mix(in srgb, var(--reserved) 45%, var(--bg)) 4px 7px); }
+.fill-unknown { background: radial-gradient(var(--bg) 1.2px, transparent 1.4px) 0 0 / 6px 6px, var(--unknown); }
+.drawer { animation: drawer 0.18s ease-out; }
+@keyframes drawer { from { transform: translateX(24px); opacity: 0; } }

@@ -4,3 +4,4 @@ node_modules
 web/dist
 results
 docs
+web/node_modules

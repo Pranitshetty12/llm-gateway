@@ -33,9 +33,18 @@ func (s *Server) opsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/events", s.admin("", platform, s.listEvents))
 	mux.HandleFunc("GET /admin/health", s.admin("", platform, s.listHealth))
 	mux.HandleFunc("GET /admin/verify", s.admin("", platform, func(ctx context.Context, _ pgx.Tx, _ *auth.Identity, _ *http.Request) (any, string, error) {
+		// A full check scans the ledger, so open dashboards share one result.
+		s.verifyMu.Lock()
+		defer s.verifyMu.Unlock()
+		if time.Since(s.verifyAt) < 15*time.Second {
+			return map[string]any{"violations": s.verifyBad}, "", nil
+		}
 		bad, err := ledger.Verify(ctx, s.Pool)
 		if bad == nil {
 			bad = []string{}
+		}
+		if err == nil {
+			s.verifyBad, s.verifyAt = bad, time.Now()
 		}
 		return map[string]any{"violations": bad}, "", err
 	}))
@@ -63,12 +72,12 @@ func (s *Server) traffic(ctx context.Context, tx pgx.Tx, who *auth.Identity, _ *
 
 func (s *Server) listRequests(ctx context.Context, tx pgx.Tx, who *auth.Identity, _ *http.Request) (any, string, error) {
 	return rows(ctx, tx, `
-		SELECT r.id::text, t.name AS team, r.model, r.stream, r.status, r.http_status, r.error_code, r.created_at,
+		SELECT r.id::text, o.name || ' / ' || t.name AS team, r.model, r.stream, r.status, r.http_status, r.error_code, r.created_at,
 		  (extract(epoch FROM r.finished_at - r.created_at) * 1000)::bigint AS ms, g.name AS gateway,
 		  (SELECT count(*) FROM attempts a WHERE a.request_id = r.id) AS attempts,
 		  (SELECT coalesce(sum(a.charged_micro), 0)::bigint FROM attempts a WHERE a.request_id = r.id) AS charged_micro
 		FROM (SELECT * FROM requests WHERE $1 = '' OR org_id::text = $1 ORDER BY created_at DESC LIMIT 60) r
-		JOIN teams t ON t.id = r.team_id JOIN gateways g ON g.id = r.gateway_id ORDER BY r.created_at DESC`, who.OrgID)
+		JOIN teams t ON t.id = r.team_id JOIN orgs o ON o.id = t.org_id JOIN gateways g ON g.id = r.gateway_id ORDER BY r.created_at DESC`, who.OrgID)
 }
 
 func (s *Server) timeline(ctx context.Context, tx pgx.Tx, who *auth.Identity, r *http.Request) (any, string, error) {
@@ -108,14 +117,14 @@ func (s *Server) timeline(ctx context.Context, tx pgx.Tx, who *auth.Identity, r 
 }
 
 func (s *Server) listUnknown(ctx context.Context, tx pgx.Tx, who *auth.Identity, _ *http.Request) (any, string, error) {
-	return rows(ctx, tx, `SELECT a.id::text, a.request_id::text, t.name AS team, p.name AS provider, a.upstream_model, a.reserved_micro, a.sent_at, a.reason,
+	return rows(ctx, tx, `SELECT a.id::text, a.request_id::text, o.name || ' / ' || t.name AS team, p.name AS provider, a.upstream_model, a.reserved_micro, a.sent_at, a.reason,
 		a.sent_at < now() - make_interval(secs => $2) AS releasable
-		FROM attempts a JOIN teams t ON t.id = a.team_id JOIN providers p ON p.id = a.provider_id
+		FROM attempts a JOIN teams t ON t.id = a.team_id JOIN orgs o ON o.id = t.org_id JOIN providers p ON p.id = a.provider_id
 		WHERE a.state = 'UNKNOWN' AND ($1 = '' OR t.org_id::text = $1) ORDER BY a.sent_at LIMIT 100`, who.OrgID, s.Cfg.ReconcileAge.Seconds())
 }
 
 func (s *Server) listAlerts(ctx context.Context, tx pgx.Tx, who *auth.Identity, _ *http.Request) (any, string, error) {
-	return rows(ctx, tx, `SELECT x.id, x.kind, x.detail, x.created_at, t.name AS team FROM alerts x JOIN teams t ON t.id = x.team_id
+	return rows(ctx, tx, `SELECT x.id, x.kind, x.detail, x.created_at, o.name || ' / ' || t.name AS team FROM alerts x JOIN teams t ON t.id = x.team_id JOIN orgs o ON o.id = t.org_id
 		WHERE $1 = '' OR t.org_id::text = $1 ORDER BY x.id DESC LIMIT 50`, who.OrgID)
 }
 

@@ -1,7 +1,7 @@
 # One command: docker compose up --build -d --wait
 name: bsg
 x-gateway: &gateway
-  build: .
+  build: {context: ., target: app}
   image: bsg
   command: ["/gateway"]
   environment: &env
@@ -38,7 +38,7 @@ services:
     healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 2s, timeout: 3s, retries: 30}
     mem_limit: 96m
   seed:
-    build: .
+    build: {context: ., target: app}
     image: bsg
     command: ["/gwctl", "seed"]
     environment:
@@ -48,7 +48,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
   mock-a: &mock
-    build: .
+    build: {context: ., target: app}
     image: bsg
     command: ["/mock"]
     mem_limit: 128m
@@ -64,8 +64,8 @@ services:
     <<: *gateway
     hostname: gateway-b
   lb:
-    image: nginx:1.31.10-alpine
-    volumes: ["./deploy/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    build: {context: ., target: lb}
+    image: bsg-lb
     ports: ["127.0.0.1:8080:8080"]
     depends_on: [gateway-a, gateway-b]
     healthcheck: {test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"], interval: 2s, timeout: 4s, retries: 30}
