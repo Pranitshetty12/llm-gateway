@@ -180,6 +180,14 @@ func TestReconcileAPI(t *testing.T) {
 		t.Fatalf("%+v", b)
 	}
 	time.Sleep(3100 * time.Millisecond)
+	// If the audit entry cannot be written, the money must not move.
+	before := e.balance(id)
+	e.exec(`ALTER TABLE audit_log ADD CONSTRAINT broken CHECK (action <> 'attempt.reconcile') NOT VALID`)
+	e.want(409, "conflict", "POST", at(0), e.keys.Platform, `{"action":"release",`+ev+`}`)
+	if e.balance(id) != before {
+		t.Fatal("money moved without an audit entry")
+	}
+	e.exec(`ALTER TABLE audit_log DROP CONSTRAINT broken`)
 	e.want(200, "", "POST", at(0), e.keys.Platform, `{"action":"release",`+ev+`}`)
 	if b := e.balance(id); b.Unknown != 0 {
 		t.Fatalf("%+v", b)

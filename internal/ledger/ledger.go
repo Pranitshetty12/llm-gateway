@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -21,9 +22,17 @@ var (
 	ErrTransition = errors.New("invalid attempt transition")
 )
 
+// DB is a pool, or a transaction when money must move together with something
+// else, such as an audit entry.
+type DB interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
 // Ledger moves money for one gateway incarnation.
 type Ledger struct {
-	Pool    *pgxpool.Pool
+	Pool    DB
 	Gateway string // gateway incarnation id; recorded as the actor
 }
 

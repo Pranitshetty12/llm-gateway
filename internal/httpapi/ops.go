@@ -140,7 +140,7 @@ func (s *Server) listHealth(ctx context.Context, tx pgx.Tx, _ *auth.Identity, _ 
 }
 
 // reconcile settles or releases one UNKNOWN attempt on recorded evidence.
-func (s *Server) reconcile(ctx context.Context, _ pgx.Tx, who *auth.Identity, r *http.Request) (any, string, error) {
+func (s *Server) reconcile(ctx context.Context, tx pgx.Tx, who *auth.Identity, r *http.Request) (any, string, error) {
 	var in struct {
 		Action   string `json:"action"`
 		Evidence string `json:"evidence"`
@@ -156,6 +156,8 @@ func (s *Server) reconcile(ctx context.Context, _ pgx.Tx, who *auth.Identity, r 
 		return nil, "", errf(400, "evidence_required", "describe the provider evidence in 10 to 500 characters")
 	}
 	id, actor := r.PathValue("id"), "key:"+who.KeyID
+	// The money and its audit entry commit together.
+	led := &ledger.Ledger{Pool: tx, Gateway: s.Ledger.Gateway}
 	var err error
 	switch in.Action {
 	case "settle":
@@ -163,9 +165,9 @@ func (s *Server) reconcile(ctx context.Context, _ pgx.Tx, who *auth.Identity, r 
 		if !u.Valid() {
 			return nil, "", errf(400, "invalid_parameter", "usage must be the provider's reported token counts")
 		}
-		err = reconcile.Settle(ctx, s.Ledger, id, u, actor, in.Evidence)
+		err = reconcile.Settle(ctx, led, id, u, actor, in.Evidence)
 	case "release":
-		err = reconcile.Release(ctx, s.Ledger, id, s.Cfg.ReconcileAge, actor, in.Evidence)
+		err = reconcile.Release(ctx, led, id, s.Cfg.ReconcileAge, actor, in.Evidence)
 	default:
 		return nil, "", errf(400, "invalid_parameter", "action must be settle or release")
 	}

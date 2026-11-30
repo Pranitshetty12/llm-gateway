@@ -80,6 +80,25 @@ func TestClientDisconnectCancelsUpstreamAndHoldsMoney(t *testing.T) {
 	})
 }
 
+// A stream that goes quiet ends with an error event and held money.
+func TestSlowStreamTimesOut(t *testing.T) {
+	e := newEnv(t)
+	g := e.gateway("a", "IDLE_TIMEOUT=500ms")
+	id, key := e.team(g.url, 1_000_000)
+	e.control(e.mockA, `{"mode":"ok","chunks":8,"chunk_ms":3000}`)
+	r, err := e.do("POST", g.url+"/v1/chat/completions", key, streamBody)
+	must(t, err)
+	if !strings.Contains(r.body, "upstream_stream_interrupted") || !strings.Contains(r.body, "timed out") || strings.Contains(r.body, "[DONE]") {
+		t.Fatal(r.body)
+	}
+	if st := e.states(id); !one(st, "UNKNOWN") {
+		t.Fatalf("%v", st)
+	}
+	if e.stats(e.mockB).Calls != 0 {
+		t.Fatal("joined output from another model")
+	}
+}
+
 // A client that stops reading must stop the provider too, and be dropped.
 func TestBackpressure(t *testing.T) {
 	e := newEnv(t)

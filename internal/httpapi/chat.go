@@ -452,6 +452,8 @@ func (s *Server) closeAttempt(id string, rt router.Route, u *ledger.Usage, err e
 		}
 	}
 	obs.Attempts.WithLabelValues(rt.Provider, [...]string{"not_sent", "refused", "unknown"}[outcome]).Inc()
+	failpoint.Hit("before_close")
+	defer failpoint.Hit("after_close")
 	s.durable("close", id, func(ctx context.Context) error {
 		switch outcome {
 		case provider.NotSent:
