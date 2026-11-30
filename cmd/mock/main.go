@@ -15,7 +15,7 @@ import (
 
 // Behavior is set at runtime through PUT /control.
 type Behavior struct {
-	Mode      string `json:"mode"`       // ok, status, hang, malformed, disconnect, no_usage, overbill
+	Mode      string `json:"mode"`       // ok, status, no_finish, hang, malformed, disconnect, no_usage, overbill
 	Status    int    `json:"status"`     // for mode=status
 	LatencyMS int    `json:"latency_ms"` // before the first byte
 	ChunkMS   int    `json:"chunk_ms"`   // between stream chunks
@@ -36,6 +36,7 @@ type server struct {
 	canceled            int
 	written             int64
 	billedIn, billedOut int64
+	authSeen            bool
 	seen                map[string]int // attempt id -> times received
 }
 
@@ -94,7 +95,7 @@ func (s *server) stats(w http.ResponseWriter, _ *http.Request) {
 	}
 	json.NewEncoder(w).Encode(map[string]any{"inflight": s.inflight, "calls": s.calls, "canceled": s.canceled,
 		"bytes_written": s.written, "duplicate_attempts": dup,
-		"billed_in": s.billedIn, "billed_out": s.billedOut})
+		"auth_seen": s.authSeen, "billed_in": s.billedIn, "billed_out": s.billedOut})
 }
 
 func (s *server) chat(w http.ResponseWriter, r *http.Request, anth bool) {
@@ -122,6 +123,9 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request, anth bool) {
 	}
 	s.calls++
 	s.inflight++
+	if r.Header.Get("Authorization") != "" || r.Header.Get("X-Api-Key") != "" {
+		s.authSeen = true
+	}
 	if id := r.Header.Get("X-Client-Request-Id"); id != "" {
 		s.seen[id]++
 	}
@@ -254,6 +258,10 @@ func (s *server) full(w http.ResponseWriter, b Behavior, anth bool, model, text 
 	if anth {
 		v = m{"model": model, "content": []m{{"type": "text", "text": text}}, "stop_reason": "end_turn"}
 		u = m{"input_tokens": in, "output_tokens": out}
+	}
+	if b.Mode == "no_finish" {
+		v["choices"].([]m)[0]["finish_reason"] = nil
+		delete(u, "completion_tokens")
 	}
 	if b.Mode != "no_usage" {
 		v["usage"] = u

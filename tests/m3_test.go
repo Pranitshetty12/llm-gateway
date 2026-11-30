@@ -147,6 +147,29 @@ func TestIdempotency(t *testing.T) {
 		t.Fatalf("%v calls=%d", got, e.stats(e.mockA).Calls)
 	}
 
+	// Racing retries of a rejected request: one resumes, and no loser is told
+	// that it ended as REJECTED while the winner runs.
+	e.want(200, "", "PUT", a.url+"/admin/teams/"+id+"/budget", e.keys.OrgAdmin, `{"limit_micro":0}`)
+	e.want(402, "budget_exceeded", "POST", a.url+u, key, chatBody, "Idempotency-Key", "reclaim")
+	e.want(200, "", "PUT", a.url+"/admin/teams/"+id+"/budget", e.keys.OrgAdmin, `{"limit_micro":1000000}`)
+	var won, wrong int
+	for i := range 40 {
+		wg.Go(func() {
+			r, err := e.do("POST", []*proc{a, b}[i%2].url+u, key, chatBody, "Idempotency-Key", "reclaim")
+			mu.Lock()
+			defer mu.Unlock()
+			if err == nil && r.status == 200 {
+				won++
+			} else if strings.Contains(r.body, "REJECTED") {
+				wrong++
+			}
+		})
+	}
+	wg.Wait()
+	if won != 1 || wrong != 0 {
+		t.Fatalf("won=%d wrong=%d", won, wrong)
+	}
+
 	// Rejected before any attempt: the same logical request may resume.
 	e.want(200, "", "PUT", a.url+"/admin/teams/"+id+"/budget", e.keys.OrgAdmin, `{"limit_micro":0}`)
 	e.want(402, "budget_exceeded", "POST", a.url+u, key, chatBody, "Idempotency-Key", "later")

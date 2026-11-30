@@ -84,7 +84,16 @@ type state struct {
 	openUntil time.Time
 	probing   bool
 	open      bool
+	gen       int     // changes on every open, close and probe
 	ewma      float64 // milliseconds to first output
+}
+
+// Ticket ties an outcome to the breaker state that allowed the call. Outcomes
+// from calls made before the breaker changed are ignored.
+type Ticket struct {
+	id    string
+	gen   int
+	probe bool
 }
 
 // NewHealth opens a breaker after failures consecutive failures.
@@ -102,56 +111,78 @@ func (h *Health) get(id string) *state {
 }
 
 // Allow reports whether a call may be made. After the cooldown exactly one
-// probe passes; the caller must report it with Success, Failure or Neutral.
-func (h *Health) Allow(id string) bool {
+// probe passes. Every allowed call must report Success, Failure or Neutral.
+func (h *Health) Allow(id string) (Ticket, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s := h.get(id)
 	if !s.open {
-		return true
+		return Ticket{id: id, gen: s.gen}, true
 	}
 	if s.probing || h.now().Before(s.openUntil) {
-		return false
+		return Ticket{}, false
 	}
 	s.probing = true
-	return true
+	s.gen++
+	return Ticket{id: id, gen: s.gen, probe: true}, true
 }
 
-// Success closes the breaker.
-func (h *Health) Success(id string, firstOutput time.Duration) (closed bool) {
+// Latency records the time to first output for latency routing.
+func (h *Health) Latency(id string, d time.Duration) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := h.get(id)
-	closed = s.open
-	s.fails, s.open, s.probing = 0, false, false
-	ms := float64(firstOutput) / 1e6
+	s, ms := h.get(id), float64(d)/1e6
 	if s.ewma == 0 {
 		s.ewma = ms
 	} else {
 		s.ewma = 0.8*s.ewma + 0.2*ms
 	}
+}
+
+// Success means a complete response. It closes the breaker.
+func (h *Health) Success(t Ticket) (closed bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s := h.get(t.id)
+	if s.gen != t.gen {
+		return false
+	}
+	closed = s.open
+	s.fails = 0
+	if closed {
+		s.open, s.probing = false, false
+		s.gen++
+	}
 	return closed
 }
 
 // Failure counts toward opening the breaker.
-func (h *Health) Failure(id string) (opened bool) {
+func (h *Health) Failure(t Ticket) (opened bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := h.get(id)
+	s := h.get(t.id)
+	if s.gen != t.gen {
+		return false
+	}
 	s.fails++
-	if s.probing || s.fails >= h.failures {
+	if t.probe || s.fails >= h.failures {
 		opened = !s.open
 		s.open, s.probing = true, false
 		s.openUntil = h.now().Add(h.cooldown)
+		s.gen++
 	}
 	return opened
 }
 
-// Neutral ends a probe that proved nothing, such as a client disconnect.
-func (h *Health) Neutral(id string) {
+// Neutral ends a call that proved nothing, such as a client disconnect. Calling
+// it after another outcome has no effect.
+func (h *Health) Neutral(t Ticket) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.get(id).probing = false
+	if s := h.get(t.id); t.probe && s.gen == t.gen {
+		s.probing = false
+		s.gen++
+	}
 }
 
 // Status describes a provider for the dashboard.

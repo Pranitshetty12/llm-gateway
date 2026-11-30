@@ -41,6 +41,24 @@ func TestAuthAndTenancy(t *testing.T) {
 		t.Fatal("org admin sees another org's team")
 	}
 
+	var otherOrg, otherKey string
+	must(t, e.pool.QueryRow(context.Background(), `SELECT k.org_id::text, k.id::text FROM api_keys k WHERE k.team_id = $1`, e.keys.OtherTeamID).Scan(&otherOrg, &otherKey))
+	e.want(404, "not_found", "POST", g.url+"/admin/orgs/"+otherOrg+"/teams", e.keys.OrgAdmin, `{"name":"x"}`)
+	e.want(404, "not_found", "DELETE", g.url+"/admin/keys/"+otherKey, e.keys.OrgAdmin, "")
+	e.want(403, "forbidden", "POST", g.url+"/admin/orgs/"+otherOrg+"/keys", e.keys.OrgAdmin, "")
+	// A platform action on another org is audited there and not shown here.
+	e.want(200, "", "PUT", g.url+"/admin/teams/"+e.keys.OtherTeamID+"/budget", e.keys.Platform, `{"limit_micro":7}`)
+	e.want(200, "", "DELETE", g.url+"/admin/keys/"+otherKey, e.keys.Platform, "")
+	e.want(401, "invalid_api_key", "POST", chat, e.keys.OtherMember, chatBody)
+	if e.count(`SELECT count(*) FROM audit_log WHERE org_id = $1`, otherOrg) != 2 {
+		t.Fatal("platform actions were not audited under the affected org")
+	}
+	e.want(200, "", "PATCH", g.url+"/admin/teams/"+e.keys.TeamID, e.keys.OrgAdmin, `{"rpm_limit":5000}`)
+	if r := e.want(200, "", "GET", g.url+"/admin/audit", e.keys.OrgAdmin, ""); strings.Contains(r.body, e.keys.OtherTeamID) || !strings.Contains(r.body, e.keys.TeamID) {
+		t.Fatal("audit log leaks or misses entries")
+	}
+	e.want(400, "invalid_parameter", "PATCH", g.url+"/admin/providers/"+otherOrg, e.keys.Platform, `{}`)
+
 	// Model permission and revocation apply to the next request.
 	e.want(200, "", "PUT", g.url+"/admin/teams/"+e.keys.TeamID+"/models", e.keys.OrgAdmin, `{"models":[]}`)
 	e.want(403, "model_not_allowed", "POST", chat, e.keys.Member, chatBody)
@@ -50,8 +68,16 @@ func TestAuthAndTenancy(t *testing.T) {
 
 func TestSecretsAndPromptsAreNotStored(t *testing.T) {
 	e := newEnv(t)
+	e.exec(`UPDATE providers SET api_key_env = 'PROVIDER_KEY_SECRET' WHERE name = 'mock-a'`)
 	g := e.gateway("a", "PROVIDER_KEY_SECRET=super-secret-provider-key")
 	e.want(200, "", "POST", g.url+"/v1/chat/completions", e.keys.Member, strings.Replace(chatBody, "hi", "PROMPT-CANARY", 1), "Idempotency-Key", "k1")
+	if !e.stats(e.mockA).AuthSeen {
+		t.Fatal("the provider key was not used, so this test would prove nothing")
+	}
+	for _, mode := range []string{`{"mode":"status","status":500}`, `{"mode":"status","status":401}`, `{"mode":"disconnect"}`} {
+		e.control(e.mockA, mode)
+		e.want(200, "", "POST", g.url+"/v1/chat/completions", e.keys.Member, strings.Replace(chatBody, "hi", "PROMPT-CANARY", 1))
+	}
 	rows, err := e.pool.Query(context.Background(), `SELECT table_name::text FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`)
 	must(t, err)
 	var tables []string

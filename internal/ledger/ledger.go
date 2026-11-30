@@ -202,10 +202,18 @@ func Verify(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 			    coalesce(sum(reserved_micro) FILTER (WHERE state = 'UNKNOWN'), 0) u
 			  FROM attempts GROUP BY team_id) a USING (team_id)
 			WHERE b.spent_micro <> coalesce(a.s, 0) OR b.reserved_micro <> coalesce(a.r, 0) OR b.unknown_micro <> coalesce(a.u, 0)`},
-		{"spent + reserved + unknown exceeds budget without an overrun alert or a lowered limit", `
-			SELECT b.team_id::text FROM budgets b WHERE spent_micro + reserved_micro + unknown_micro > limit_micro
-			  AND NOT EXISTS (SELECT 1 FROM alerts x WHERE x.team_id = b.team_id AND x.kind = 'RESERVATION_EXCEEDED')
-			  AND NOT EXISTS (SELECT 1 FROM ledger_entries e WHERE e.team_id = b.team_id AND e.d_limit < 0)`},
+		// Replays the ledger. Entries of a team are written under its budget row
+		// lock, so id order is the order in which they took effect.
+		{"a reservation was accepted above the budget of that moment", `
+			SELECT attempt_id::text FROM (SELECT attempt_id, kind,
+			  sum(d_spent + d_reserved + d_unknown) OVER w used, sum(d_limit) OVER w lim
+			  FROM ledger_entries WINDOW w AS (PARTITION BY team_id ORDER BY id)) x
+			WHERE kind = 'RESERVE' AND used > lim`},
+		{"a charge above its reservation has no alert", `
+			SELECT e.attempt_id::text FROM ledger_entries e WHERE kind = 'SETTLE' AND d_spent + d_reserved + d_unknown > 0
+			  AND NOT EXISTS (SELECT 1 FROM alerts x WHERE x.attempt_id = e.attempt_id AND x.kind = 'RESERVATION_EXCEEDED')`},
+		{"an entry other than RESERVE or SETTLE increased use", `
+			SELECT id::text FROM ledger_entries WHERE kind NOT IN ('RESERVE','SETTLE') AND d_spent + d_reserved + d_unknown > 0`},
 		{"negative amount", `SELECT team_id::text FROM budgets WHERE least(limit_micro, spent_micro, reserved_micro, unknown_micro) < 0`},
 		{"ledger went negative", `
 			SELECT DISTINCT team_id::text FROM (SELECT team_id,

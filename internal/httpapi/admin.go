@@ -61,6 +61,8 @@ func (s *Server) admin(action string, roles []string, f adminFunc) http.HandlerF
 				org = &o
 			} else if t := r.PathValue("team"); t != "" {
 				tx.QueryRow(ctx, `SELECT org_id::text FROM teams WHERE id = $1`, t).Scan(&org)
+			} else if action == "key.revoke" {
+				tx.QueryRow(ctx, `SELECT org_id::text FROM api_keys WHERE id = $1`, target).Scan(&org)
 			}
 			_, err = tx.Exec(ctx, `INSERT INTO audit_log (org_id, actor_key_id, action, target) VALUES ($1,$2,$3,$4)`, org, who.KeyID, action, target)
 			return err
@@ -144,17 +146,20 @@ func (s *Server) createProvider(ctx context.Context, tx pgx.Tx, _ *auth.Identity
 
 func (s *Server) updateProvider(ctx context.Context, tx pgx.Tx, _ *auth.Identity, r *http.Request) (any, string, error) {
 	var in struct {
-		Enabled bool `json:"enabled"`
+		Enabled *bool `json:"enabled"`
 	}
 	if err := decode(r, &in); err != nil {
 		return nil, "", err
 	}
+	if in.Enabled == nil {
+		return nil, "", errf(400, "invalid_parameter", "enabled is required")
+	}
 	id := r.PathValue("id")
-	tag, err := tx.Exec(ctx, `UPDATE providers SET enabled = $2 WHERE id = $1`, id, in.Enabled)
+	tag, err := tx.Exec(ctx, `UPDATE providers SET enabled = $2 WHERE id = $1`, id, *in.Enabled)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = errf(404, "not_found", "not found")
 	}
-	return map[string]bool{"enabled": in.Enabled}, id, err
+	return map[string]bool{"enabled": *in.Enabled}, id, err
 }
 
 func (s *Server) createTeam(ctx context.Context, tx pgx.Tx, who *auth.Identity, r *http.Request) (any, string, error) {

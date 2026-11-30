@@ -27,7 +27,7 @@ func (c *call) relay(rt router.Route, st provider.Stream) (usage *ledger.Usage, 
 		ev, err := st.Next()
 		if err == io.EOF {
 			if c.finish == "" {
-				return usage, &provider.Error{Outcome: provider.Uncertain, Retry: true, Msg: "provider response had no finish reason"}
+				return usage, &provider.Error{Outcome: provider.Uncertain, Retry: usage == nil, Msg: "provider response had no finish reason"}
 			}
 			return usage, nil
 		}
@@ -134,7 +134,7 @@ func (c *call) complete(rt router.Route) *apiError {
 
 // begin records the logical request and enforces idempotency.
 func (c *call) begin(ctx context.Context, key string, raw []byte) *apiError {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbWait)
 	defer cancel()
 	s := c.s
 	var k *string
@@ -144,10 +144,11 @@ func (c *call) begin(ctx context.Context, key string, raw []byte) *apiError {
 	}
 	down := errf(503, "database_unavailable", "the gateway database is unavailable; nothing was sent")
 	tag, err := s.Pool.Exec(ctx, `
-		INSERT INTO requests (id, org_id, team_id, api_key_id, gateway_id, model, stream, idempotency_key, body_hash)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (team_id, idempotency_key) DO NOTHING`,
+		INSERT INTO requests (id, org_id, team_id, api_key_id, gateway_id, model, stream, idempotency_key, body_hash, claim)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$1) ON CONFLICT (team_id, idempotency_key) DO NOTHING`,
 		c.id, c.who.OrgID, c.who.TeamID, c.who.KeyID, s.Ledger.Gateway, c.q.Model, c.q.Stream, k, hash)
 	if err != nil {
+		s.twice(func() { c.end("REJECTED", 503, "database_unavailable") }) // it may have committed
 		return down
 	}
 	if tag.RowsAffected() == 1 {
@@ -170,15 +171,24 @@ func (c *call) begin(ctx context.Context, key string, raw []byte) *apiError {
 	// Resume the same logical request only if no attempt can have reached a
 	// provider. The row lock makes one of several racing retries win.
 	err = s.Pool.QueryRow(ctx, `
-		UPDATE requests SET status = 'IN_PROGRESS', gateway_id = $2, http_status = NULL, error_code = NULL, finished_at = NULL
+		UPDATE requests SET status = 'IN_PROGRESS', gateway_id = $2, claim = $3, http_status = NULL, error_code = NULL, finished_at = NULL
 		WHERE id = $1 AND status IN ('REJECTED','FAILED','INTERRUPTED','CANCELLED')
 		  AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.request_id = $1 AND (a.state <> 'RELEASED' OR a.reason LIKE 'reconciled%'))
-		RETURNING id::text`, id, s.Ledger.Gateway).Scan(&c.id)
+		RETURNING id::text`, id, s.Ledger.Gateway, c.claim).Scan(&c.id)
 	if err == nil {
 		return nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
+		c.id = id
+		s.twice(func() { c.end("REJECTED", 503, "database_unavailable") })
 		return down
+	}
+	// Another retry may have won the race and be running right now.
+	if err := s.Pool.QueryRow(ctx, `SELECT status FROM requests WHERE id = $1`, id).Scan(&status); err != nil {
+		return down
+	}
+	if status == "IN_PROGRESS" {
+		return errf(409, "idempotency_in_progress", "request %s with this Idempotency-Key is still running", id)
 	}
 	// Responses are not stored, so a finished request cannot be replayed.
 	return errf(409, "idempotency_finished", "request %s with this Idempotency-Key already ended as %s; it will not run again", id, status)
@@ -188,7 +198,7 @@ func (c *call) begin(ctx context.Context, key string, raw []byte) *apiError {
 func (c *call) end(status string, http int, code string) {
 	c.s.durable("end", c.id, func(ctx context.Context) error {
 		_, err := c.s.Pool.Exec(ctx, `UPDATE requests SET status = $2, http_status = $3, error_code = nullif($4, ''), finished_at = now()
-			WHERE id = $1 AND gateway_id = $5 AND status = 'IN_PROGRESS'`, c.id, status, http, code, c.s.Ledger.Gateway)
+			WHERE id = $1 AND claim = $5 AND status = 'IN_PROGRESS'`, c.id, status, http, code, c.claim)
 		return err
 	})
 }

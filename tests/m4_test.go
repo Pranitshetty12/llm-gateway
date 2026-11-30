@@ -21,8 +21,11 @@ func TestDistributedRequestLimit(t *testing.T) {
 	gws := []*proc{e.gateway("a"), e.gateway("b")}
 	id, key := e.team(gws[0].url, 10_000_000)
 	e.want(200, "", "PATCH", gws[0].url+"/admin/teams/"+id, e.keys.OrgAdmin, `{"rpm_limit":10}`)
+	begin := time.Now()
 	wait, _ := fire(e, gws, key, 60)
-	if got := wait(); got[200] != 10 || got[429] != 50 {
+	got := wait()
+	refill := int(time.Since(begin) / (6 * time.Second)) // one request per six seconds
+	if got[200] < 10 || got[200] > 10+refill || got[200]+got[429] != 60 {
 		t.Fatalf("limit is not shared exactly: %v", got)
 	}
 	r := e.want(429, "rate_limited", "POST", gws[0].url+"/v1/chat/completions", key, chatBody)
@@ -142,6 +145,33 @@ func TestBoundedRetriesAndBreaker(t *testing.T) {
 		if e.count(`SELECT count(*) FROM provider_events WHERE kind = $1`, k) != 1 {
 			t.Errorf("no %s event", k)
 		}
+	}
+}
+
+// A provider that always dies mid-stream must open the breaker too.
+func TestBreakerOpensOnMidStreamFailures(t *testing.T) {
+	e := newEnv(t)
+	g := e.gateway("a", "BREAKER_FAILURES=3", "BREAKER_COOLDOWN=60s")
+	_, key := e.team(g.url, 100_000_000)
+	e.control(e.mockA, `{"mode":"disconnect","chunks":8,"chunk_ms":5}`)
+	for range 3 {
+		e.do("POST", g.url+"/v1/chat/completions", key, streamBody)
+	}
+	if r := e.want(200, "", "POST", g.url+"/v1/chat/completions", key, streamBody); r.header.Get("X-Gateway-Provider") != "mock-b" {
+		t.Fatal("breaker never opened")
+	}
+}
+
+// Text from a failed attempt must never reach the client joined to another's.
+func TestNoTextLeaksBetweenAttempts(t *testing.T) {
+	e := newEnv(t)
+	g := e.gateway("a")
+	_, key := e.team(g.url, 100_000_000)
+	e.control(e.mockA, `{"mode":"no_finish","chunks":8}`)
+	e.control(e.mockB, `{"mode":"ok","chunks":2}`)
+	r := e.want(200, "", "POST", g.url+"/v1/chat/completions", key, chatBody)
+	if r.header.Get("X-Gateway-Provider") != "mock-b" || strings.Count(r.body, "mock ") != 2 {
+		t.Fatalf("joined output: %s", r.body)
 	}
 }
 

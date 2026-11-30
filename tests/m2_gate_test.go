@@ -171,7 +171,9 @@ func TestCrashUnderLoad(t *testing.T) {
 	stay := e.gateway("stay", "MAX_ATTEMPTS=1")
 	cost := fixedCost(e, stay)
 	var out []map[string]any
-	for run := range envInt("CRASH_RUNS", 5) {
+	informative := 0
+	runs := envInt("CRASH_RUNS", 5)
+	for run := range runs {
 		victim := e.gateway(fmt.Sprintf("victim-%d", run), "MAX_ATTEMPTS=1")
 		e.control(e.mockA, fmt.Sprintf(`{"mode":"ok","chunks":100,"out_tokens":-1,"latency_ms":%d}`, 50+rng.IntN(300)))
 		id, key := e.team(stay.url, cost*60)
@@ -179,10 +181,31 @@ func TestCrashUnderLoad(t *testing.T) {
 		wait, _ := fire(e, []*proc{stay, victim}, key, 300)
 		// Count from the first reservation, so kills land while work is in flight.
 		e.eventually(10*time.Second, "work started", func() bool { return e.balance(id).Used() > 0 })
+		stop := make(chan struct{})
+		var sampler sync.WaitGroup
+		sampler.Go(func() { // the invariant must hold during the crash too
+			for {
+				select {
+				case <-stop:
+					return
+				case <-time.After(5 * time.Millisecond):
+					if b := e.balance(id); b.Used() > b.Limit {
+						t.Errorf("INVARIANT BROKEN mid-run %+v", b)
+					}
+				}
+			}
+		})
 		time.Sleep(delay)
 		victim.kill()
+		open := e.count(`SELECT count(*) FROM attempts a JOIN gateways g ON g.id = a.gateway_id
+			WHERE g.name = $1 AND a.team_id = $2 AND a.state IN ('RESERVED','SENT')`, fmt.Sprintf("victim-%d", run), id)
+		if open > 0 {
+			informative++
+		}
 		got := wait()
 		e.eventually(15*time.Second, "recovery", func() bool { b := e.balance(id); return b.Reserved == 0 })
+		close(stop)
+		sampler.Wait()
 		b, st := e.balance(id), e.stats(e.mockA)
 		billed := st.BilledIn*mockIn + st.BilledOut*mockOut
 		if b.Used() > b.Limit {
@@ -193,7 +216,11 @@ func TestCrashUnderLoad(t *testing.T) {
 			t.Fatalf("run %d: mock billed %d but only %d is accounted for", run, billed, b.Spent+b.Unknown)
 		}
 		e.verify()
-		out = append(out, map[string]any{"run": run, "kill_after_ms": delay.Milliseconds(), "statuses": got, "spent_micro": b.Spent, "unknown_micro": b.Unknown, "limit_micro": b.Limit, "mock_billed_micro": billed, "states": e.states(id)})
+		out = append(out, map[string]any{"run": run, "kill_after_ms": delay.Milliseconds(), "open_attempts_at_kill": open, "statuses": got, "spent_micro": b.Spent, "unknown_micro": b.Unknown, "limit_micro": b.Limit, "mock_billed_micro": billed, "states": e.states(id)})
+	}
+	// A kill that hits no work proves nothing; at least a third must hit some.
+	if informative*3 < runs {
+		t.Errorf("only %d of %d kills landed on open attempts", informative, runs)
 	}
 	record(t, "m2_crash", map[string]any{"seed": seed, "runs": out})
 }

@@ -1,0 +1,354 @@
+{
+ "cpus": 2,
+ "data": {
+  "runs": [
+   {
+    "kill_after_ms": 45,
+    "limit_micro": 40680,
+    "mock_billed_micro": 24072,
+    "run": 0,
+    "spent_micro": 23664,
+    "states": {
+     "SETTLED": 58,
+     "UNKNOWN": 2
+    },
+    "statuses": {
+     "0": 150,
+     "200": 58,
+     "402": 92
+    },
+    "unknown_micro": 1356
+   },
+   {
+    "kill_after_ms": 641,
+    "limit_micro": 40680,
+    "mock_billed_micro": 19992,
+    "run": 1,
+    "spent_micro": 18360,
+    "states": {
+     "SETTLED": 45,
+     "UNKNOWN": 17
+    },
+    "statuses": {
+     "0": 118,
+     "200": 44,
+     "402": 138
+    },
+    "unknown_micro": 11526
+   },
+   {
+    "kill_after_ms": 72,
+    "limit_micro": 40680,
+    "mock_billed_micro": 24480,
+    "run": 2,
+    "spent_micro": 24480,
+    "states": {
+     "SETTLED": 60
+    },
+    "statuses": {
+     "0": 150,
+     "200": 60,
+     "402": 90
+    },
+    "unknown_micro": 0
+   },
+   {
+    "kill_after_ms": 423,
+    "limit_micro": 40680,
+    "mock_billed_micro": 19992,
+    "run": 3,
+    "spent_micro": 19992,
+    "states": {
+     "RELEASED": 12,
+     "SETTLED": 49,
+     "UNKNOWN": 1
+    },
+    "statuses": {
+     "0": 150,
+     "200": 49,
+     "402": 101
+    },
+    "unknown_micro": 678
+   },
+   {
+    "kill_after_ms": 294,
+    "limit_micro": 40680,
+    "mock_billed_micro": 24888,
+    "run": 4,
+    "spent_micro": 24888,
+    "states": {
+     "SETTLED": 61,
+     "UNKNOWN": 1
+    },
+    "statuses": {
+     "0": 150,
+     "200": 61,
+     "402": 89
+    },
+    "unknown_micro": 678
+   },
+   {
+    "kill_after_ms": 409,
+    "limit_micro": 40680,
+    "mock_billed_micro": 24480,
+    "run": 5,
+    "spent_micro": 24480,
+    "states": {
+     "RELEASED": 3,
+     "SETTLED": 60,
+     "UNKNOWN": 1
+    },
+    "statuses": {
+     "0": 150,
+     "200": 60,
+     "402": 90
+    },
+    "unknown_micro": 678
+   },
+   {
+    "kill_after_ms": 321,
+    "limit_micro": 40680,
+    "mock_billed_micro": 24480,
+    "run": 6,
+    "spent_micro": 24480,
+    "states": {
+     "SETTLED": 60,
+     "UNKNOWN": 1
+    },
+    "statuses": {
+     "0": 150,
+     "200": 60,
+     "402": 90
+    },
+    "unknown_micro": 678
+   },
+   {
+    "kill_after_ms": 70,
+    "limit_micro": 40680,
+    "mock_billed_micro": 24480,
+    "run": 7,
+    "spent_micro": 24480,
+    "states": {
+     "SETTLED": 60
+    },
+    "statuses": {
+     "0": 150,
+     "200": 60,
+     "402": 90
+    },
+    "unknown_micro": 0
+   },
+   {
+    "kill_after_ms": 250,
+    "limit_micro": 40680,
+    "mock_billed_micro": 24480,
+    "run": 8,
+    "spent_micro": 24480,
+    "states": {
+     "SETTLED": 60
+    },
+    "statuses": {
+     "0": 150,
+     "200": 60,
+     "402": 90
+    },
+    "unknown_micro": 0
+   },
+   {
+    "kill_after_ms": 397,
+    "limit_micro": 40680,
+    "mock_billed_micro": 26112,
+    "run": 9,
+    "spent_micro": 25704,
+    "states": {
+     "RELEASED": 3,
+     "SETTLED": 63,
+     "UNKNOWN": 1
+    },
+    "statuses": {
+     "0": 150,
+     "200": 63,
+     "402": 87
+    },
+    "unknown_micro": 678
+   },
+   {
+    "kill_after_ms": 658,
+    "limit_micro": 40680,
+    "mock_billed_micro": 25704,
+    "run": 10,
+    "spent_micro": 25704,
+    "states": {
+     "SETTLED": 63,
+     "UNKNOWN": 11
+    },
+    "statuses": {
+     "0": 14,
+     "200": 61,
+     "402": 225
+    },
+    "unknown_micro": 7458
+   },
+   {
+    "kill_after_ms": 538,
+    "limit_micro": 40680,
+    "mock_billed_micro": 20400,
+    "run": 11,
+    "spent_micro": 20400,
+    "states": {
+     "RELEASED": 16,
+     "SETTLED": 50
+    },
+    "statuses": {
+     "0": 150,
+     "200": 50,
+     "402": 100
+    },
+    "unknown_micro": 0
+   },
+   {
+    "kill_after_ms": 488,
+    "limit_micro": 40680,
+    "mock_billed_micro": 21624,
+    "run": 12,
+    "spent_micro": 21624,
+    "states": {
+     "RELEASED": 10,
+     "SETTLED": 53,
+     "UNKNOWN": 1
+    },
+    "statuses": {
+     "0": 150,
+     "200": 53,
+     "402": 97
+    },
+    "unknown_micro": 678
+   },
+   {
+    "kill_after_ms": 78,
+    "limit_micro": 40680,
+    "mock_billed_micro": 24480,
+    "run": 13,
+    "spent_micro": 24480,
+    "states": {
+     "SETTLED": 60
+    },
+    "statuses": {
+     "0": 150,
+     "200": 60,
+     "402": 90
+    },
+    "unknown_micro": 0
+   },
+   {
+    "kill_after_ms": 551,
+    "limit_micro": 40680,
+    "mock_billed_micro": 24480,
+    "run": 14,
+    "spent_micro": 24480,
+    "states": {
+     "RELEASED": 3,
+     "SETTLED": 60,
+     "UNKNOWN": 2
+    },
+    "statuses": {
+     "0": 101,
+     "200": 59,
+     "402": 140
+    },
+    "unknown_micro": 1356
+   },
+   {
+    "kill_after_ms": 248,
+    "limit_micro": 40680,
+    "mock_billed_micro": 24072,
+    "run": 15,
+    "spent_micro": 23664,
+    "states": {
+     "RELEASED": 1,
+     "SETTLED": 58,
+     "UNKNOWN": 1
+    },
+    "statuses": {
+     "0": 150,
+     "200": 58,
+     "402": 92
+    },
+    "unknown_micro": 678
+   },
+   {
+    "kill_after_ms": 559,
+    "limit_micro": 40680,
+    "mock_billed_micro": 20400,
+    "run": 16,
+    "spent_micro": 19992,
+    "states": {
+     "RELEASED": 1,
+     "SETTLED": 49,
+     "UNKNOWN": 12
+    },
+    "statuses": {
+     "0": 138,
+     "200": 49,
+     "402": 113
+    },
+    "unknown_micro": 8136
+   },
+   {
+    "kill_after_ms": 598,
+    "limit_micro": 40680,
+    "mock_billed_micro": 23664,
+    "run": 17,
+    "spent_micro": 23256,
+    "states": {
+     "RELEASED": 7,
+     "SETTLED": 57,
+     "UNKNOWN": 11
+    },
+    "statuses": {
+     "0": 141,
+     "200": 57,
+     "402": 102
+    },
+    "unknown_micro": 7458
+   },
+   {
+    "kill_after_ms": 251,
+    "limit_micro": 40680,
+    "mock_billed_micro": 25296,
+    "run": 18,
+    "spent_micro": 25296,
+    "states": {
+     "SETTLED": 62,
+     "UNKNOWN": 1
+    },
+    "statuses": {
+     "0": 150,
+     "200": 62,
+     "402": 88
+    },
+    "unknown_micro": 678
+   },
+   {
+    "kill_after_ms": 122,
+    "limit_micro": 40680,
+    "mock_billed_micro": 24480,
+    "run": 19,
+    "spent_micro": 24480,
+    "states": {
+     "SETTLED": 60
+    },
+    "statuses": {
+     "0": 150,
+     "200": 60,
+     "402": 90
+    },
+    "unknown_micro": 0
+   }
+  ],
+  "seed": 18217595571061441103
+ },
+ "go": "go1.27.4",
+ "os": "linux",
+ "time": "2026-11-30T05:10:31Z"
+}

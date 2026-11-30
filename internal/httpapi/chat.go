@@ -26,6 +26,7 @@ type call struct {
 	s      *Server
 	w      http.ResponseWriter
 	id     string // logical request id
+	claim  string // this HTTP call; fences end()
 	who    *auth.Identity
 	q      *chatRequest
 	bound  int64
@@ -36,6 +37,7 @@ type call struct {
 	text   strings.Builder
 	usage  *ledger.Usage
 	finish string
+	ticket router.Ticket // breaker ticket of the current attempt
 }
 
 func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
@@ -101,6 +103,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.id = requestID(r)
+	c.claim = c.id
 	if e = c.begin(r.Context(), key, raw); e != nil {
 		writeErr(w, e)
 		return
@@ -222,8 +225,8 @@ func (c *call) run(ctx context.Context, routes []router.Route) *apiError {
 		for range routes { // next route whose breaker allows a call
 			cand := &routes[i%len(routes)]
 			i++
-			if c.s.Health.Allow(cand.ProviderID) {
-				rt = cand
+			if t, ok := c.s.Health.Allow(cand.ProviderID); ok {
+				rt, c.ticket = cand, t
 				break
 			}
 		}
@@ -234,7 +237,7 @@ func (c *call) run(ctx context.Context, routes []router.Route) *apiError {
 			return last
 		}
 		if c.n >= len(routes) && !sleep(ctx, time.Duration(50<<c.n)*time.Millisecond+rand.N(50*time.Millisecond)) {
-			c.s.Health.Neutral(rt.ProviderID)
+			c.s.Health.Neutral(c.ticket)
 			return errf(504, "timeout", "request timed out")
 		}
 		retry, e := c.attempt(ctx, *rt)
@@ -253,20 +256,28 @@ func (c *call) run(ctx context.Context, routes []router.Route) *apiError {
 // attempt funds, sends and closes one provider attempt.
 func (c *call) attempt(ctx context.Context, rt router.Route) (retry bool, _ *apiError) {
 	s := c.s
+	defer s.Health.Neutral(c.ticket) // no effect if a real outcome was reported
+	// Nothing from an earlier attempt may leak into this one.
+	c.text.Reset()
+	c.finish, c.usage = "", nil
 	out := c.maxOut(rt)
 	amount, err := rt.Price.Reserve(c.bound, out)
 	if err != nil {
-		s.Health.Neutral(rt.ProviderID)
+		s.Health.Neutral(c.ticket)
 		return false, errf(400, "unbounded_cost", "cost cannot be bounded")
 	}
 	id := ids.New()
 	failpoint.Hit("before_reserve")
-	dbctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	if ctx.Err() != nil {
+		return false, errf(499, "client_disconnected", "client disconnected")
+	}
+	// A client disconnect must not cancel these writes halfway.
+	dbctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbWait)
 	defer cancel()
 	err = s.Budget.Reserve(dbctx, ledger.Reservation{AttemptID: id, RequestID: c.id, TeamID: c.who.TeamID, ProviderID: rt.ProviderID,
 		UpstreamModel: rt.Upstream, PriceID: rt.Price.ID, Amount: amount, InputBound: c.bound, MaxOutput: out})
 	if err != nil {
-		s.Health.Neutral(rt.ProviderID)
+		s.Health.Neutral(c.ticket)
 		switch {
 		case errors.Is(err, ledger.ErrInsufficient):
 			return false, errf(402, "budget_exceeded", "the team budget cannot cover this request's maximum cost of %d micro-dollars", amount)
@@ -295,7 +306,7 @@ func (c *call) attempt(ctx context.Context, rt router.Route) (retry bool, _ *api
 	}()
 
 	if err := s.Budget.MarkSent(dbctx, id); err != nil {
-		s.Health.Neutral(rt.ProviderID)
+		s.Health.Neutral(c.ticket)
 		// No network I/O has happened, whatever the database committed.
 		s.durable("release", id, func(ctx context.Context) error {
 			return s.Budget.ReleaseUnsent(ctx, id, true, "send was never started")
@@ -308,7 +319,7 @@ func (c *call) attempt(ctx context.Context, rt router.Route) (retry bool, _ *api
 
 	a, err := s.adapter(rt)
 	if err != nil {
-		s.Health.Neutral(rt.ProviderID)
+		s.Health.Neutral(c.ticket)
 		finish(nil, &provider.Error{Outcome: provider.NotSent, Msg: "provider not configured"})
 		return false, errf(503, "no_provider", "the provider for this model is not configured")
 	}
@@ -321,9 +332,7 @@ func (c *call) attempt(ctx context.Context, rt router.Route) (retry bool, _ *api
 		return c.failed(ctx, rt, err)
 	}
 	defer st.Close()
-	if s.Health.Success(rt.ProviderID, time.Since(start)) {
-		s.event(rt.ProviderID, c.id, "breaker_closed", "")
-	}
+	s.Health.Latency(rt.ProviderID, time.Since(start))
 	usage, err := c.relay(rt, st)
 	failpoint.Hit("before_settle")
 	finish(usage, err) // usage wins over err: reported usage is always charged
@@ -338,6 +347,9 @@ func (c *call) attempt(ctx context.Context, rt router.Route) (retry bool, _ *api
 		}
 		return c.failed(ctx, rt, err)
 	}
+	if s.Health.Success(c.ticket) {
+		s.event(rt.ProviderID, c.id, "breaker_closed", "")
+	}
 	c.usage = usage
 	return false, c.complete(rt)
 }
@@ -346,13 +358,13 @@ func (c *call) attempt(ctx context.Context, rt router.Route) (retry bool, _ *api
 func (c *call) failed(ctx context.Context, rt router.Route, err error) (retry bool, _ *apiError) {
 	switch {
 	case errors.Is(context.Cause(ctx), errShutdown):
-		c.s.Health.Neutral(rt.ProviderID)
+		c.s.Health.Neutral(c.ticket)
 		return false, errf(503, "gateway_shutdown", "the gateway shut down before the response finished")
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		c.s.Health.Neutral(rt.ProviderID)
+		c.s.Health.Neutral(c.ticket)
 		return false, errf(504, "timeout", "request timed out")
 	case ctx.Err() != nil:
-		c.s.Health.Neutral(rt.ProviderID)
+		c.s.Health.Neutral(c.ticket)
 		return false, errf(499, "client_disconnected", "client disconnected")
 	}
 	var pe *provider.Error
@@ -360,11 +372,11 @@ func (c *call) failed(ctx context.Context, rt router.Route, err error) (retry bo
 		pe = &provider.Error{Msg: "provider failed"}
 	}
 	if pe.Retry {
-		if c.s.Health.Failure(rt.ProviderID) {
+		if c.s.Health.Failure(c.ticket) {
 			c.s.event(rt.ProviderID, c.id, "breaker_opened", pe.Msg)
 		}
 	} else {
-		c.s.Health.Neutral(rt.ProviderID)
+		c.s.Health.Neutral(c.ticket)
 	}
 	code := "upstream_error"
 	if c.stream {
@@ -406,8 +418,26 @@ func (s *Server) closeAttempt(id string, rt router.Route, u *ledger.Usage, err e
 	})
 }
 
+// dbWait exceeds the server-side statement_timeout (10s), so once it passes the
+// statement can no longer commit.
+const dbWait = 12 * time.Second
+
+// twice runs a cleanup now and again after any statement still running on the
+// server must have ended, because an ambiguous commit may land late.
+func (s *Server) twice(f func()) {
+	f()
+	go func() {
+		time.Sleep(dbWait)
+		f()
+	}()
+}
+
 // releaseIfExists cleans up a reservation whose commit is ambiguous.
 func (s *Server) releaseIfExists(id string) {
+	s.twice(func() { s.releaseOnce(id) })
+}
+
+func (s *Server) releaseOnce(id string) {
 	s.durable("release", id, func(ctx context.Context) error {
 		err := s.Budget.ReleaseUnsent(ctx, id, false, "reservation commit was ambiguous")
 		if errors.Is(err, ledger.ErrTransition) {

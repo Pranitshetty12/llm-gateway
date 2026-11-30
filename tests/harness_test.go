@@ -248,6 +248,7 @@ type mockStats struct {
 	Canceled  int   `json:"canceled"`
 	Bytes     int64 `json:"bytes_written"`
 	Dups      int   `json:"duplicate_attempts"`
+	AuthSeen  bool  `json:"auth_seen"`
 	BilledIn  int64 `json:"billed_in"`
 	BilledOut int64 `json:"billed_out"`
 }

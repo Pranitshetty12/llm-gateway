@@ -5,45 +5,61 @@ import (
 	"time"
 )
 
+func allow(t *testing.T, h *Health) Ticket {
+	t.Helper()
+	k, ok := h.Allow("p")
+	if !ok {
+		t.Fatal("breaker refused a call")
+	}
+	return k
+}
+
+func refused(t *testing.T, h *Health) {
+	t.Helper()
+	if _, ok := h.Allow("p"); ok {
+		t.Fatal("breaker allowed a call")
+	}
+}
+
 func TestBreaker(t *testing.T) {
 	h := NewHealth(3, time.Second)
 	now := time.Unix(0, 0)
 	h.now = func() time.Time { return now }
+	early := allow(t, h)
 	for i := range 3 {
-		if !h.Allow("p") {
-			t.Fatalf("closed breaker refused call %d", i)
-		}
-		if opened := h.Failure("p"); opened != (i == 2) {
+		if opened := h.Failure(allow(t, h)); opened != (i == 2) {
 			t.Fatalf("failure %d opened=%v", i, opened)
 		}
 	}
-	if h.Allow("p") {
-		t.Fatal("open breaker allowed a call")
+	refused(t, h)
+	// Outcomes of calls from before the breaker opened change nothing.
+	if h.Success(early) {
+		t.Fatal("stale success closed an open breaker")
 	}
+	now = now.Add(900 * time.Millisecond)
+	h.Failure(early)
+	now = now.Add(100 * time.Millisecond)
+	probe := allow(t, h) // stale failure must not extend the cooldown
+	h.Neutral(early)
+	refused(t, h) // stale neutral must not allow a second probe
+	h.Failure(probe)
+	refused(t, h)
 	now = now.Add(time.Second)
-	if !h.Allow("p") || h.Allow("p") {
-		t.Fatal("exactly one probe must pass after the cooldown")
+	h.Neutral(allow(t, h))
+	probe = allow(t, h)
+	if !h.Success(probe) {
+		t.Fatal("probe success must close")
 	}
-	h.Failure("p")
-	if h.Allow("p") {
-		t.Fatal("failed probe must reopen")
-	}
-	now = now.Add(time.Second)
-	h.Allow("p")
-	h.Neutral("p")
-	if !h.Allow("p") {
-		t.Fatal("neutral probe must allow another probe")
-	}
-	if !h.Success("p", time.Millisecond) || !h.Allow("p") || !h.Allow("p") {
-		t.Fatal("success must close")
-	}
+	h.Neutral(probe) // deferred Neutral after a real outcome is harmless
+	allow(t, h)
+	allow(t, h)
 }
 
 func TestSuccessResetsCount(t *testing.T) {
 	h := NewHealth(2, time.Second)
-	h.Failure("p")
-	h.Success("p", 1)
-	if h.Failure("p") {
+	h.Failure(allow(t, h))
+	h.Success(allow(t, h))
+	if h.Failure(allow(t, h)) {
 		t.Fatal("failures must be consecutive")
 	}
 }
@@ -57,8 +73,8 @@ func TestOrder(t *testing.T) {
 	if h.Order("priority", in, cost)[0].ProviderID != "a" || h.Order("cost", in, cost)[0].ProviderID != "b" {
 		t.Fatal("order")
 	}
-	h.Success("a", 5*time.Millisecond)
-	h.Success("b", 9*time.Millisecond)
+	h.Latency("a", 5*time.Millisecond)
+	h.Latency("b", 9*time.Millisecond)
 	if h.Order("latency", in, cost)[0].ProviderID != "a" {
 		t.Fatal("latency order")
 	}
