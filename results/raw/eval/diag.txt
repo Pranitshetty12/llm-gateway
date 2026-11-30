@@ -1,0 +1,62 @@
+=== VUS=64
+Lock | transactionid | active | 18
+LWLock | BufferContent | active | 7
+Client | ClientRead | idle | 4
+Lock | tuple | active | 3
+ |  | active | 3
+ |  | idle | 1
+IO | WalSync | active | 1
+
+SELECT ledger_settle($1,$2,$3,$4,$5,$6,$7,$8) | transactionid
+SELECT ledger_reserve($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) | transactionid
+SELECT ledger_reserve($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) | transactionid
+SELECT ledger_reserve($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) | transactionid
+SELECT ledger_settle($1,$2,$3,$4,$5,$6,$7,$8) | transactionid
+{"p50_ms":255.07065899999998,"p95_ms":520.94693405,"p99_ms":697.2405406199979,"max_ms":1024.234946,"avg_ms":271.236990101352,"requests":3552,"rps":236.8,"failed_rate":0,"dropped":0}
+4560 | 273216 | 59.92 | 643 | SELECT ledger_settle($1,$2,$3,$4,$5,$6,$7,$8)
+4560 | 271055 | 59.44 | 731 | SELECT ledger_reserve($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+4560 | 267881 | 58.75 | 642 | UPDATE budgets SET spent_micro = spent_micro + p_charge, reserved_micro = reserved_micro -
+4560 | 262558 | 57.58 | 731 | UPDATE budgets SET reserved_micro = reserved_micro + p_amount WHERE team_id = p_team AND s
+4560 | 5059 | 1.11 | 61 | SELECT ledger_send($1,$2)
+4560 | 4048 | 0.89 | 39 | INSERT INTO requests (id, org_id, team_id, api_key_id, gateway_id, model, stream, idempote
+4560 | 3051 | 0.67 | 20 | INSERT INTO attempts (id, request_id, team_id, seq, gateway_id, provider_id, upstream_mode
+4560 | 2252 | 0.49 | 13 | UPDATE attempts SET state = $3, sent_at = now() WHERE id = p_attempt AND gateway_id = p_ga
+4560 | 1797 | 0.39 | 8 | INSERT INTO ledger_entries (team_id, attempt_id, kind, d_reserved, actor) VALUES (p_team, 
+4560 | 1765 | 0.39 | 18 | INSERT INTO ledger_entries (team_id, attempt_id, kind, actor) VALUES (v_team, p_attempt, $
+4560 | 1594 | 0.35 | 7 | INSERT INTO ledger_entries (team_id, attempt_id, kind, d_spent, d_reserved, d_unknown, act
+4560 | 1312 | 0.29 | 12 | UPDATE requests SET status = $2, http_status = $3, error_code = nullif($4, $6), finished_a
+teams | 2 | 1 | 1 | 1 | 8192
+providers | 4 | 0 | 0 | 0 | 8192
+gateways | 2 | 20 | 20 | 20 | 8192
+requests | 4583 | 667 | 4421 | 0 | 1040384
+budgets | 2 | 780 | 8910 | 8824 | 262144
+attempts | 4547 | 1286 | 8895 | 0 | 1581056
+ledger_entries | 13613 | 0 | 0 | 0 | 2392064
+0 | 1 | 27 | 2
+=== RATE=200
+Client | ClientRead | idle | 32
+ |  | active | 3
+ |  | idle | 1
+Lock | transactionid | active | 1
+
+{"p50_ms":24.848132,"p95_ms":28.866297,"p99_ms":39.085733,"max_ms":49.91895,"avg_ms":25.50173900033323,"requests":3001,"rps":200.06666666666666,"failed_rate":0,"dropped":0}
+8562 | 275215 | 32.14 | 643 | SELECT ledger_settle($1,$2,$3,$4,$5,$6,$7,$8)
+8562 | 273520 | 31.95 | 731 | SELECT ledger_reserve($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+8562 | 268212 | 31.33 | 642 | UPDATE budgets SET spent_micro = spent_micro + p_charge, reserved_micro = reserved_micro -
+8562 | 262856 | 30.70 | 731 | UPDATE budgets SET reserved_micro = reserved_micro + p_amount WHERE team_id = p_team AND s
+8562 | 6259 | 0.73 | 61 | SELECT ledger_send($1,$2)
+8562 | 4940 | 0.58 | 39 | INSERT INTO requests (id, org_id, team_id, api_key_id, gateway_id, model, stream, idempote
+8562 | 3913 | 0.46 | 20 | INSERT INTO attempts (id, request_id, team_id, seq, gateway_id, provider_id, upstream_mode
+8562 | 2664 | 0.31 | 13 | UPDATE attempts SET state = $3, sent_at = now() WHERE id = p_attempt AND gateway_id = p_ga
+8562 | 2312 | 0.27 | 8 | INSERT INTO ledger_entries (team_id, attempt_id, kind, d_reserved, actor) VALUES (p_team, 
+8562 | 2255 | 0.26 | 18 | INSERT INTO ledger_entries (team_id, attempt_id, kind, actor) VALUES (v_team, p_attempt, $
+8562 | 2132 | 0.25 | 7 | INSERT INTO ledger_entries (team_id, attempt_id, kind, d_spent, d_reserved, d_unknown, act
+8562 | 1769 | 0.21 | 12 | UPDATE requests SET status = $2, http_status = $3, error_code = nullif($4, $6), finished_a
+teams | 2 | 1 | 1 | 1 | 8192
+providers | 4 | 0 | 0 | 0 | 8192
+gateways | 2 | 4 | 42 | 42 | 8192
+requests | 8410 | 4541 | 8295 | 0 | 1728512
+budgets | 2 | 507 | 16605 | 16517 | 262144
+attempts | 8383 | 8990 | 16599 | 0 | 2400256
+ledger_entries | 25153 | 0 | 0 | 0 | 4349952
+0 | 1 | 27 | 2

@@ -43,6 +43,23 @@ workflow, or push a branch whose name starts with `eval`.
 - Reconciliation moved money outside the transaction that wrote its audit entry.
 - The first crash test killed gateways before they had work, so it proved little.
 
+## Bottleneck
+
+`results/raw/eval/diag.txt` is one separate 15 s run with `pg_stat_statements` (`eval/diag.sh`). With
+64 clients on one team, about 530 s of 544 s of reserve and settle time was spent in the two
+`UPDATE budgets` statements, and sessions were waiting on that row's lock. The lock is held until the
+commit reaches disk. This caps one team at a few hundred requests per second on that machine; the
+1,000-stream start shows the same queue as a slow first chunk. Teams use different rows, but a run
+with many teams was not measured.
+
+**Unexplained:** in that run 200 requests per second gave p95 29 ms and p99 39 ms, far better than the
+main evaluation on another runner (see RESULTS.md, with its wide ranges). The main evaluation kept
+four gateways running, had larger tables and ran longer. Which of these matters was not isolated, so
+the worse numbers are the ones reported.
+
+**Not done:** updating the budget row last inside the function would shorten the lock, and fewer round
+trips would help. Both change the money path and would need the evidence gathered again.
+
 ## Not tested
 
 Real providers and real billing. Real clock skew (no decision uses a gateway's clock, but no test

@@ -1,8 +1,11 @@
 # Decisions
 
 **Conditional UPDATE on one budget row.** Compared with 16 shards in `docs/RESULTS.md`. A single row
-is exact: it rejects only when the money is really gone. Shards strand budget and reject too early.
-The throughput trade-off is in the same table. Serializable transactions were not measured.
+is exact: it first rejected with 99.5% of the budget used (median), shards with 95.5%. The price is
+throughput: at 8 to 64 workers the shards made 2.3 to 2.8 times as many reservations per second, and
+the row is the measured bottleneck of the whole gateway. I chose exactness because a hard budget is
+the product, one team rarely needs hundreds of requests per second, and different teams use different
+rows. A team that does need it would justify shards. Serializable transactions were not measured.
 
 **SQL functions instead of multi-statement transactions.** One round trip holds the hot row lock for
 the shortest time, and the rules live next to the constraints that back them.

@@ -68,8 +68,9 @@ Measured in `docs/RESULTS.md`. Shards reject while money is left. One team's res
 serialized; different teams do not contend.
 
 **17. What is the bottleneck?**
-The team's budget row and about six round trips to Postgres per request. The results show the cost.
-Merging inserts and transitions would cut trips; it was not done.
+The team's budget row. `pg_stat_statements` shows almost all reserve and settle time waiting for its
+lock, which is held through the commit (`docs/EVALUATION.md`, Bottleneck). Updating it last in the
+function would shorten that; it was not done because it changes the money path.
 
 **18. What happens when Redis or Postgres fails?**
 Redis: limits fail closed, the cache is bypassed. Postgres: no new paid request, in-flight answers are
